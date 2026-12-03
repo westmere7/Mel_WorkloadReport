@@ -332,17 +332,17 @@ export function VideosHubPage() {
         <Link to="/" title={menuOpen ? 'GCMC Dashboard' : undefined} {...railTip('GCMC Dashboard')} className={cx('flex items-center gap-3 transition hover:opacity-80', menuOpen ? 'px-2' : 'justify-center')}>
           {menuOpen ? (
             <>
-              <img src="/RMIT_full.svg" alt="RMIT" className="h-8 w-auto shrink-0 dark:hidden" />
-              <img src="/RMIT_red.svg" alt="RMIT" className="hidden h-8 w-auto shrink-0 dark:block" />
+              <img src="/RMIT_full.svg" alt="RMIT" className="h-10 w-auto shrink-0 dark:hidden" />
+              <img src="/RMIT_red.svg" alt="RMIT" className="hidden h-10 w-auto shrink-0 dark:block" />
             </>
           ) : (
             // Collapsed: just the RMIT pixel.
-            <img src="/RMIT_pixel.svg" alt="RMIT" className="h-7 w-7 shrink-0" />
+            <img src="/RMIT_pixel.svg" alt="RMIT" className="h-8 w-8 shrink-0" />
           )}
           {menuOpen && (
             <>
-              <BrandDivider />
-              <HubWordmark variant={brandVariant} />
+              <BrandDivider className="h-10" />
+              <HubWordmark variant={brandVariant} size="lg" />
             </>
           )}
         </Link>
@@ -359,7 +359,7 @@ export function VideosHubPage() {
                   aria-selected={filterMode === m}
                   onClick={() => switchMode(m)}
                   className={cx(
-                    'inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-semibold transition',
+                    'inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[13px] font-semibold transition',
                     // Flat: no frame or shadow — the active one is just a soft fill.
                     filterMode === m ? 'bg-line text-ink' : 'text-faint hover:text-ink',
                   )}
@@ -532,10 +532,10 @@ export function VideosHubPage() {
               <img src="/RMIT_full.svg" alt="RMIT" className="h-7 w-auto dark:hidden" />
               <img src="/RMIT_red.svg" alt="RMIT" className="hidden h-7 w-auto dark:block" />
             </Link>
-            {/* The box (outline, shadow) is the label; inside: icon · the category being
+            {/* The box (no outline — a soft shadow) is the label; inside: icon · the category being
                 searched, as a removable chip · the field · clear. Removing the chip (×, or
                 Backspace in an empty field) searches every category. */}
-            <label className="group/search flex h-11 min-w-0 flex-1 cursor-text items-center gap-2 rounded-full border border-navy-100 bg-card pl-4 pr-3 shadow-sm transition hover:border-navy-200 focus-within:border-navy-300 dark:border-white/15 dark:hover:border-white/25 dark:focus-within:border-white/40 sm:max-w-md">
+            <label className="group/search flex h-11 min-w-0 flex-1 cursor-text items-center gap-2 rounded-full bg-card pl-4 pr-3 shadow-sm transition hover:shadow focus-within:shadow-md sm:max-w-md">
               <Search className="pointer-events-none h-4 w-4 shrink-0 text-muted" />
               {activeLabel && (
                 <span className="inline-flex max-w-[45%] shrink-0 items-center gap-1 rounded-full bg-rmit-red/10 py-0.5 pl-2.5 pr-1 text-xs font-semibold text-rmit-red dark:bg-rmit-red/25 dark:text-red-200">

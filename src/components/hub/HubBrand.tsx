@@ -19,7 +19,7 @@ export function previewBrandVariant(): BrandVariant {
 }
 
 /** The words beside the logo, in the chosen treatment. */
-export function HubWordmark({ variant }: { variant: BrandVariant }) {
+export function HubWordmark({ variant, size = 'md' }: { variant: BrandVariant; size?: 'md' | 'lg' }) {
   useEffect(() => {
     if (variant === 'current' || document.getElementById('hub-brand-fonts')) return
     const l = document.createElement('link')
@@ -80,8 +80,8 @@ export function HubWordmark({ variant }: { variant: BrandVariant }) {
     default:
       return (
         <span className="min-w-0 leading-tight">
-          <span className="block text-[15px] font-black tracking-tight">GCMC</span>
-          <span className="block text-[13px] font-bold text-rmit-red">Videos Hub</span>
+          <span className={cx('block font-black tracking-tight', size === 'lg' ? 'text-[18px]' : 'text-[15px]')}>GCMC</span>
+          <span className={cx('block font-bold text-rmit-red', size === 'lg' ? 'text-[15px]' : 'text-[13px]')}>Videos Hub</span>
         </span>
       )
   }

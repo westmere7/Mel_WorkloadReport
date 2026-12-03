@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.17.3',
+    date: '2026-12-04',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'Videos Hub: a bigger logo, softer rounded Category / Time switch, and a search box without an outline.',
+      },
+    ],
+  },
+  {
     version: '0.17.2',
     date: '2026-12-04',
     notes: [
