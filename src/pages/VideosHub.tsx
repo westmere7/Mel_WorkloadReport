@@ -118,6 +118,20 @@ export function VideosHubPage() {
   const searchRef = useRef<HTMLInputElement>(null)
 
   // Recently watched (this browser only).
+  // Collapsed rail: an INSTANT label beside the hovered icon (the browser's title tip lags).
+  // Drawn fixed on the page, since the rail's scrolling list would clip it.
+  const [tip, setTip] = useState<{ text: string; top: number; left: number } | null>(null)
+  useEffect(() => setTip(null), [menuOpen])
+  const railTip = (text: string) =>
+    menuOpen
+      ? {}
+      : {
+          onMouseEnter: (e: React.MouseEvent<HTMLElement>) => {
+            const r = e.currentTarget.getBoundingClientRect()
+            setTip({ text, top: r.top + r.height / 2, left: r.right + 12 })
+          },
+          onMouseLeave: () => setTip(null),
+        }
   const [recentKeys, setRecentKeys] = useState<string[]>(() => readLocal<string[]>(RECENT_KEY, []))
   const openVideo = (v: HubVideo) => {
     setOpen(v)
@@ -214,10 +228,9 @@ export function VideosHubPage() {
           if ((e.target as HTMLElement).closest('a, button, input')) return
           toggleMenu()
         }}
-        title={menuOpen ? 'Click empty space to hide the menu' : 'Click to show the menu'}
         className={cx('group/side relative hidden shrink-0 cursor-pointer flex-col py-4 transition-[width] duration-300 md:flex', menuOpen ? 'w-[18.5rem] pl-1 pr-4' : 'w-[68px] px-1')}
       >
-        <Link to="/" title="GCMC Dashboard" className={cx('flex items-center gap-3 transition hover:opacity-80', menuOpen ? 'px-2' : 'justify-center')}>
+        <Link to="/" title={menuOpen ? 'GCMC Dashboard' : undefined} {...railTip('GCMC Dashboard')} className={cx('flex items-center gap-3 transition hover:opacity-80', menuOpen ? 'px-2' : 'justify-center')}>
           {menuOpen ? (
             <>
               <img src="/RMIT_full.svg" alt="RMIT" className="h-8 w-auto shrink-0 dark:hidden" />
@@ -238,7 +251,7 @@ export function VideosHubPage() {
         <nav className="hub-scroll mt-10 flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
           {/* One list: "All" (everything — what Home was) first, then each category. */}
           {menuOpen && <SideHeading first>Categories</SideHeading>}
-          <SideItem icon={LayoutGrid} label="All" count={videos.length} active={!category && !q} collapsed={!menuOpen} onClick={goHome} />
+          <SideItem icon={LayoutGrid} label="All" count={videos.length} active={!category && !q} collapsed={!menuOpen} onClick={goHome} hover={railTip(`All · ${videos.length}`)} />
           {categories.map((c) => (
             <SideItem
               key={c.name}
@@ -248,6 +261,7 @@ export function VideosHubPage() {
               active={category === c.name}
               collapsed={!menuOpen}
               onClick={() => setCategory(category === c.name ? null : c.name)}
+              hover={railTip(`${c.name} · ${c.count}`)}
             />
           ))}
 
@@ -274,7 +288,8 @@ export function VideosHubPage() {
           <button
             type="button"
             onClick={toggleTheme}
-            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={menuOpen ? (theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode') : undefined}
+            {...railTip(theme === 'dark' ? 'Light mode' : 'Dark mode')}
             aria-label="Toggle theme"
             className={cx('flex items-center gap-3.5 rounded-2xl px-4 py-2.5 text-[15px] font-medium text-muted transition hover:text-ink', !menuOpen && 'justify-center')}
           >
@@ -283,7 +298,8 @@ export function VideosHubPage() {
           </button>
           <Link
             to="/"
-            title="Back to the GCMC Dashboard"
+            title={menuOpen ? 'Back to the GCMC Dashboard' : undefined}
+            {...railTip('Back to dashboard')}
             className={cx('flex items-center gap-3.5 rounded-2xl px-4 py-2.5 text-[15px] font-medium text-muted transition hover:text-ink', !menuOpen && 'justify-center')}
           >
             <ArrowLeft className="h-4 w-4 shrink-0" />
@@ -468,6 +484,16 @@ export function VideosHubPage() {
         </div>
       </main>
 
+      {tip && (
+        <div
+          role="tooltip"
+          style={{ top: tip.top, left: tip.left }}
+          className="pointer-events-none fixed z-50 -translate-y-1/2 whitespace-nowrap rounded-lg bg-ink px-2.5 py-1.5 text-xs font-semibold text-card shadow-lg"
+        >
+          {tip.text}
+        </div>
+      )}
+
       {/* Phones: a floating dock in place of the sidebar. */}
       <nav className="fixed inset-x-0 bottom-4 z-30 mx-auto flex w-fit items-center gap-1 rounded-full bg-[#0b0b22] p-1.5 shadow-xl md:hidden">
         <DockBtn active={!category && !q} label="All videos" onClick={goHome}>
@@ -502,6 +528,7 @@ function SideItem({
   active,
   collapsed,
   onClick,
+  hover,
 }: {
   icon: LucideIcon
   label: string
@@ -509,12 +536,15 @@ function SideItem({
   active: boolean
   collapsed: boolean
   onClick: () => void
+  /** Collapsed rail: show / hide the instant label (see railTip). */
+  hover?: { onMouseEnter?: (e: React.MouseEvent<HTMLElement>) => void; onMouseLeave?: () => void }
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      title={collapsed ? label : undefined}
+      {...hover}
+      aria-label={collapsed ? label : undefined}
       aria-current={active ? 'page' : undefined}
       className={cx(
         'flex items-center gap-3.5 rounded-2xl px-4 py-3 text-left text-[15px] transition',
@@ -593,20 +623,8 @@ function Row({ title, videos, onOpen, onSeeAll }: { title: string; videos: HubVi
           </button>
         )}
       </div>
-      {/* py/px leave room for a card to grow on hover inside the scroller. Cards cut off at
-          an edge fade out there (right while more follow; left once scrolled) — a mask, so
-          it works on any background, in either theme. */}
-      <div
-        ref={ref}
-        onScroll={update}
-        className="hub-row -mx-1 flex snap-x gap-5 overflow-x-auto scroll-smooth px-1 py-3"
-        style={(() => {
-          const l = edges.start ? '#000 0' : 'transparent 0, #000 56px'
-          const r = edges.end ? '#000 100%' : '#000 calc(100% - 80px), transparent 100%'
-          const m = `linear-gradient(to right, ${l}, ${r})`
-          return { maskImage: m, WebkitMaskImage: m }
-        })()}
-      >
+      {/* py/px leave room for a card to grow on hover inside the scroller. */}
+      <div ref={ref} onScroll={update} className="hub-row -mx-1 flex snap-x gap-5 overflow-x-auto scroll-smooth px-1 py-3">
         {videos.map((v) => (
           <VideoCard key={v.key} v={v} onOpen={onOpen} />
         ))}

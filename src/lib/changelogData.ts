@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.16.1',
+    date: '2026-12-03',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'Videos Hub: with the menu collapsed, hovering an icon shows its name and count straight away. Rows of videos now simply crop at the edges instead of fading.',
+      },
+    ],
+  },
+  {
     version: '0.16.0',
     date: '2026-12-03',
     title: 'Assets and the Videos Hub',
