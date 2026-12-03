@@ -12,6 +12,7 @@ import {
 } from 'react'
 import { Minimize2 } from 'lucide-react'
 import { cardTitle, isFitCard, presentCards } from '../lib/present'
+import { isModalOpen } from './ui/Modal'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Per-card full screen.
@@ -109,6 +110,9 @@ export function CardPresenterOverlay() {
     if (!card || !close) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
+      // A pop-up opened from the full-screen card takes Escape first; the next
+      // press leaves full screen.
+      if (e.defaultPrevented || isModalOpen()) return
       e.preventDefault()
       close()
     }

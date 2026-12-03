@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { X } from 'lucide-react'
 
 /**
- * Full-screen image viewer. Sits above modals (z-[60]); closes on backdrop click,
+ * Full-screen image viewer. Sits above modals (z-[80]; modals are z-[70]); closes on backdrop click,
  * the × button, or Escape. Escape is captured (capture-phase + stopPropagation) so
  * it dismisses only the lightbox, not an underlying Modal that also listens for it.
  */
@@ -20,7 +20,7 @@ export function ImageLightbox({ src, onClose }: { src: string; onClose: () => vo
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm sm:p-10"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm sm:p-10"
       onClick={onClose}
     >
       <button

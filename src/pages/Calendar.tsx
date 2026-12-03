@@ -453,7 +453,7 @@ export function CalendarPage() {
         )}
       </Card>
 
-      <Modal open={Boolean(viewTask)} onClose={() => setViewTask(null)} title="Task details" wide>
+      <Modal open={Boolean(viewTask)} onClose={() => setViewTask(null)} title="Task details" widthClass="max-w-3xl">
         {viewTask && <TaskDetails task={viewTask} onClose={() => setViewTask(null)} />}
       </Modal>
     </div>

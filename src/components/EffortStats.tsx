@@ -63,7 +63,9 @@ export function VolumeCompactCard({
           <AnimatedNumber value={value} />
         </span>
       </span>
-      <div className="mt-1 flex flex-wrap items-center justify-center gap-x-2">
+      {/* Fixed height (the Compare delta's line height), so switching Compare on/off
+          never changes the card's height. */}
+      <div className="mt-1 flex h-7 items-center justify-center gap-x-2">
         <span className="text-xs font-semibold uppercase tracking-wide text-muted">{unit}</span>
         {cmp.on && (
           <TrendDelta
@@ -318,7 +320,8 @@ export function EffortSummaryCard({
           </span>
           <span className="pb-0.5 text-[clamp(1.125rem,7cqw,2.5rem)] font-semibold leading-none text-muted">h</span>
         </div>
-        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        {/* One fixed-height line (no wrapping), so Compare never changes the card height. */}
+        <div className="mt-1 flex h-7 min-w-0 items-center gap-x-2">
           {cmp.on && (
             <TrendDelta
               size="prominent"
@@ -328,7 +331,7 @@ export function EffortSummaryCard({
             />
           )}
           {/* Intensity: the heaviness of the mix, which volume alone can't show. */}
-          <span className="text-[11px] font-medium text-muted">
+          <span className="min-w-0 truncate text-[11px] font-medium text-muted">
             {Math.round(perAsset * 10) / 10} h per asset
             {cmp.on && srcPerAsset > 0 && (
               <span className="text-faint">

@@ -35,7 +35,7 @@ import { SIZES, SIZE_ORDER, SIZE_TONE, withFallback } from '../constants'
 import { cx, formatDate } from '../lib/format'
 import { useNameMarquee } from '../lib/useNameMarquee'
 import { sliceTasksByFunctions } from '../lib/functionData'
-import { filterBySpan, taskYears, type SpanMode } from '../lib/span'
+import { dateWindowLabel, filterBySpan, inDateWindow, readDateWindow, taskYears, type DateWindow, type SpanMode } from '../lib/span'
 import { addedOrderMap } from '../lib/analytics'
 import type { Half, Task, TaskInput } from '../types'
 
@@ -179,6 +179,9 @@ export function TaskList({ seed, embedded = false }: { seed?: URLSearchParams; e
   const [types, setTypes] = useState<string[]>(() => searchParams.getAll('type'))
   const [assetTypes, setAssetTypes] = useState<string[]>(() => searchParams.getAll('asset'))
   const [fnFilter, setFnFilter] = useState<string[]>(() => searchParams.getAll('function'))
+  // A month or day picked on the dashboard's workload chart (see lib/span DateWindow).
+  // Seed-only: shown as a chip above the table and cleared with its ×.
+  const [dateWin, setDateWin] = useState<DateWindow | null>(() => readDateWindow(searchParams))
   const [draftsOnly, setDraftsOnly] = useState(false)
   const [starredOnly, setStarredOnly] = useState(false)
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'no', dir: 'desc' })
@@ -216,6 +219,7 @@ export function TaskList({ seed, embedded = false }: { seed?: URLSearchParams; e
     const rows = filterBySpan(fnTasks, spanMode, activeYear, spanHalf).filter((t) => {
       if (draftsOnly && !t.draft) return false
       if (starredOnly && !t.starred) return false
+      if (dateWin && !inDateWindow(t, dateWin)) return false
       if (terms.length) {
         const hay = strip(`${t.code} ${t.name}`.toLowerCase())
         if (!terms.every((term) => hay.includes(term))) return false
@@ -237,7 +241,7 @@ export function TaskList({ seed, embedded = false }: { seed?: URLSearchParams; e
       const bv = b[sort.key]
       return String(av ?? '').localeCompare(String(bv ?? '')) * dir
     })
-  }, [fnTasks, query, spanMode, activeYear, spanHalf, squads, campaigns, people, sizes, types, assetTypes, draftsOnly, starredOnly, sort, addedOrder])
+  }, [fnTasks, query, spanMode, activeYear, spanHalf, squads, campaigns, people, sizes, types, assetTypes, dateWin, draftsOnly, starredOnly, sort, addedOrder])
 
   // Roll-up for the current filter set, computed over EVERY filtered row rather
   // than the visible page, so paging never moves these numbers.
@@ -270,7 +274,7 @@ export function TaskList({ seed, embedded = false }: { seed?: URLSearchParams; e
   // underlying tasks update — that would yank you off your current page).
   useEffect(() => {
     setPage(1)
-  }, [query, spanMode, activeYear, spanHalf, squads, campaigns, people, sizes, types, assetTypes, fnFilter, draftsOnly, starredOnly, sort])
+  }, [query, spanMode, activeYear, spanHalf, squads, campaigns, people, sizes, types, assetTypes, fnFilter, dateWin, draftsOnly, starredOnly, sort])
 
   const toggleSort = (key: SortKey) =>
     setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }))
@@ -300,12 +304,14 @@ export function TaskList({ seed, embedded = false }: { seed?: URLSearchParams; e
     setTypes([])
     setAssetTypes([])
     setFnFilter([])
+    setDateWin(null)
     setDraftsOnly(false)
     setStarredOnly(false)
   }
 
   const hasFilters =
     query ||
+    dateWin ||
     spanMode !== 'total' ||
     draftsOnly ||
     starredOnly ||
@@ -463,6 +469,26 @@ export function TaskList({ seed, embedded = false }: { seed?: URLSearchParams; e
       <Card className="p-0">
         <div className="flex items-center justify-between px-5 py-3 text-xs text-muted">
           <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+            {dateWin && (
+              <span
+                className="inline-flex items-center gap-1 rounded-full bg-rmit-navy py-1 pl-2.5 pr-1 text-[11px] font-semibold text-white dark:bg-navy-300"
+                title={
+                  dateWin.kind === 'on'
+                    ? 'Tasks whose start → end dates include this day'
+                    : 'Tasks that started in this window'
+                }
+              >
+                {dateWindowLabel(dateWin)}
+                <button
+                  type="button"
+                  onClick={() => setDateWin(null)}
+                  className="rounded-full p-0.5 hover:bg-white/20"
+                  aria-label="Clear the date window"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            )}
             {filtered.length === 0 ? (
               <>No tasks</>
             ) : (

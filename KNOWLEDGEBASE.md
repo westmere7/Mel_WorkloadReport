@@ -1490,3 +1490,58 @@ The dashboard's **Asset mix** and **Work type mix** donuts were replaced by ONE 
   take an optional per-task value; rows rounded for tooltips via `roundRows`). Not "effort by
   asset type": one rate per type means that would split exactly like the asset counts. Uses
   the work-type chart groups and click-through filters by `type`.
+
+## 30. Day strip, month clicks, two-ring Mix, no data-driven sizing ⚠️ v0.15.0
+
+- **Workload card → per-day strip** (`components/DayHeatmap.tsx`, rendered by
+  `AreaTrendChart`'s `heatmap` prop). GitHub-style: a column per week, Mon at the top, one
+  block per month placed inside that month's span on the chart's own x-axis. The shared
+  axis maths lives in `lib/yearAxis.ts` (`MONTH_START_FRAC`, `monthEndFrac`, `monthAtFrac` —
+  day-of-year / 366). Values are the Calendar page's (`buildYearLoad(…, 'effort')`: a task's
+  hours spread evenly over start→end), so the strip shows where work SAT while the line adds
+  tasks up by START month. Same rank-based heat ramp as the Calendar. Future days faded.
+  - **Compare mode:** each day is coloured by its change vs the SAME WEEKDAY in the baseline
+    year (364 days × years apart, so Monday meets Monday) — red busier, navy quieter, three
+    rank-based steps each way (`HeatCompare`, `YoYLegend`). Two baseline loads (srcYear and
+    srcYear+1) because 52 weeks back from late December lands in the following year.
+  - Weekday labels need a 30px y-axis gutter (`yAxisW`), so the plot is a little narrower
+    when the strip is on.
+- **Hover / click on the workload chart:** a dot is only hovered within `DOT_HIT_R` (10px);
+  anywhere else the MONTH is hovered (band behind the line via `MonthBandLayer`, tooltip with
+  hours / last year / change / tasks started). Clicking a month opens the tasks that STARTED in
+  it; clicking a day opens the tasks RUNNING that day. Month labels sit at the CENTRE of each
+  month's span and light up (bold + pill) with the hovered month/dot/day.
+  - Zoom (Jan→now) now ends at the END of the current month, not its mid-point, so every month
+    in view keeps its full width (and its strip block fits).
+- **Task List date window** (`lib/span.ts` `DateWindow`): `?from=&to=` = tasks that STARTED in
+  the window, `?on=` = tasks RUNNING that day. Shown as a clearable chip; also used by the
+  drill-down pop-up title. Dashboard month/day drills pass `{ ownWindow: true }` to `goTasks`
+  so the span filter (year/half) isn't added on top.
+- **Mix panel** is now a two-ring donut (outer = this view's split, inner = last year in
+  Compare, otherwise a faint echo) with the list beside it. The donut ALWAYS uses the
+  configured chart groups (`barAssetGroups` / `barTypeGroups`) and at most `MAX_BAR` (8)
+  segments — the Group switch only affects the LIST. Hover links both ways (row ⇄ the segment
+  holding it). Rows are roomy when they all fit, compact otherwise, then the list scrolls with
+  the `useScrollFade` fade.
+- **Layout:** the panel row uses the SAME column grid as the stat cards (`rowCols`), so edges
+  line up: workload spans Volume+Effort; Mix over Asset count by campaign spans the two
+  by-squad columns, as two equal rows. The Squads demand panel is hidden
+  (`SHOW_SQUADS_DEMAND = false`), code kept. A `fit` screen (Tailwind raw screen: xl AND
+  ≥900px tall, `tailwind.config.js`) makes the page exactly one viewport tall so 16:9/16:10
+  screens don't scroll; below it the panels keep min heights and the page scrolls.
+- ⚠️ **No panel may change size because of its data/view/Compare.** Charts and scrolling lists
+  are `absolute inset-0` inside layout-sized boxes (a chart that measures its box must never
+  also size it — the Mix panel used to grow when ungrouped and never shrink back); header
+  lines that vary by view are one line; Compare deltas sit in a reserved fixed-height line in
+  the Volume/Effort cards. Verified by measuring every card across grouped/ungrouped, each Mix
+  view, Compare and a squad view at 1440×800, 1920×860, 1920×1050, 2560×1300 — identical.
+- **Pop-ups over full view:** `Modal` is `z-[70]` (above the full-screen card, z 60–62), the
+  image lightbox `z-[80]`. A modal marks Escape `preventDefault()` and `CardPresenter` ignores
+  a handled Escape (`isModalOpen()` alone isn't enough — React closes the modal before the
+  window listener runs), so the first Escape closes the pop-up and the second leaves full view.
+- **Task details** pop-up is compact (`max-w-3xl`, tags in one row, a facts strip with people,
+  one line per function's types + assets).
+- Testing gotcha: Playwright's `hover()` on a donut segment aims at the arc's bounding-box
+  centre, which is the hole — hover a point on the path (`getPointAtLength`) instead.
+- Lab pages `/lab/demand` (Squads demand alternatives) and `/lab/side` (15 candidate panels)
+  are LOCAL ONLY, like `/lab/mix` — uncommitted, routes not in the release.

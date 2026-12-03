@@ -282,7 +282,16 @@ export function HelpPage() {
                   The shape of the year: a line totalling each month&rsquo;s work, and one dot per task on its
                   start day — the taller the dot, the bigger the job. Hover a dot for details, click to open
                   the task, Shift&nbsp;+&nbsp;scroll to cycle dots stacked on the same day. &ldquo;Peak&rdquo;
-                  marks the busiest month.
+                  marks the busiest month. Hover anywhere else in a month to read its total, and click to open
+                  the tasks that started that month.
+                </P>
+                <P>
+                  Under the chart, a <B>day-by-day strip</B> — one square per day, a column per week, each month
+                  under its own part of the chart. A task&rsquo;s hours are spread over its start-to-end dates (as on
+                  the Calendar page), so the strip shows where the work sat; the deeper the
+                  colour, the busier the day. Hover a day to read it, click it for the tasks running that day. In{' '}
+                  <XRef to="compare">Compare</XRef> mode each day is coloured by how it changed against the same
+                  weekday last year: red busier, navy quieter.
                 </P>
                 <Shot src="dashboard-workload" caption="A line per month, a dot per task — the panel for retrospectives and planning" />
                 <Tip>
@@ -302,25 +311,17 @@ export function HelpPage() {
                   The <B>Mix</B> panel shows what kind of work the team is doing, with a switch for three
                   readings: <B>Assets</B> (deliverables by type), <B>Work types</B> (tasks by work type — a task
                   with several types counts in each) and <B>Effort</B> (the same asset types weighted by their
-                  output rates, so you see where the hours went). The half donut shows the split against a percentage
-                  scale; every item is listed beside it, and clicking a slice or an item opens its tasks. Related types can be bundled into named{' '}
-                  <B>chart groups</B> (the gear icon); the Group switch flips the current reading back to
-                  individual types.
+                  output rates, so you see where the hours went). A two-ring donut shows the split — the outer
+                  ring this year, the inner ring last year in <XRef to="compare">Compare</XRef> mode — with every
+                  item listed beside it; clicking a segment or an item opens its tasks. Related types can be
+                  bundled into named <B>chart groups</B> (the gear icon); the Group switch flips the list back to
+                  individual types, while the donut keeps the groups (at most eight segments, the smallest folded
+                  into one) so it stays readable.
                 </P>
-                <Shot src="dashboard-mixes" caption="The Mix panel — a half donut for assets, work types or effort" />
+                <Shot src="dashboard-mixes" caption="The Mix panel — a two-ring donut for assets, work types or effort" />
                 <P>
-                  <B>Squads demand distribution</B> shows, for each type, the share coming from each
-                  stakeholder group. Columns total 100% — composition, not volume — so it answers &ldquo;who
-                  drives this kind of work?&rdquo;. Its <B>Effort</B> tab weighs each work type by the hours behind
-                  it rather than the assets, so a squad whose briefs are slow to make shows its real pull on the
-                  team.
-                </P>
-                <Shot src="dashboard-demand" caption="Share of each type across Domestic, INTON and other stakeholders" />
-                <P>
-                  With a squad selected, this panel turns into <B>that squad&rsquo;s share of demand</B>: for each
-                  type the squad requested, its slice of everything GCMC produced of that type, against all other
-                  squads combined. It is the one panel on a squad view that still counts the other squads — a share
-                  needs the whole. Hover a column for the actual numbers (&ldquo;120 of 230&rdquo;).
+                  The <B>Squads demand distribution</B> panel (who drives each kind of work) is hidden for now
+                  while a clearer design is chosen.
                 </P>
               </Section>
 

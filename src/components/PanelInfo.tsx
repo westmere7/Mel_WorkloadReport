@@ -84,10 +84,14 @@ export const PANEL_INFO: Record<string, PanelExplainer> = {
   workload: {
     title: 'Workload across the year',
     what: [
-      'The chart has two layers: a line for each month, and a dot for each task.',
+      'The chart has a line for each month and a dot for each task, with a day-by-day strip underneath.',
       {
         lead: 'The line.',
-        text: 'Every month gets one point. It adds up the effort (hours of work, weighted by output rate) of all tasks that started in that month.',
+        text: 'Every month gets one point. It adds up the effort (hours of work, weighted by output rate) of all tasks that started in that month. Hover anywhere in a month (away from the dots) to read it, and click to open the tasks that started that month.',
+      },
+      {
+        lead: 'The strip.',
+        text: 'One square per day, a column per week, Monday at the top, each month under its own part of the chart. A task\'s hours are spread across its start-to-end dates, as on the Calendar page, so the strip shows where the work sat; the deeper the colour, the busier that day was compared with the rest of the year. Days still to come are faded. Hover a day to read it, click to open the tasks running that day. In Compare mode each day is coloured by how it changed against the same weekday last year (52 weeks earlier, so Mondays meet Mondays): red busier, navy quieter, deeper for a bigger change.',
       },
       {
         lead: 'The dots.',
@@ -133,7 +137,7 @@ export const PANEL_INFO: Record<string, PanelExplainer> = {
   },
   assetMix: {
     title: 'Asset mix',
-    what: 'The share of deliverables by asset type across the current scope. Related types can be bundled into one named slice via chart groups (the gear icon).',
+    what: 'The share of deliverables by asset type across the current scope. Related types can be bundled into one named segment via chart groups (the gear icon).',
     meaning: 'Shows what kind of work GCMC is really doing. A drift in the mix — more video, fewer statics — changes what skills, software and lead times the team needs, usually well before anyone asks for a headcount change.',
     example: 'Statics and Display ads at 30% each means 60% of output is flat artwork. If Videos climb from 15% to 30% next half, that is a skills and turnaround shift, not just a different-looking chart.',
   },

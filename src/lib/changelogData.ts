@@ -26,6 +26,37 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.15.0',
+    date: '2026-12-03',
+    title: 'Day by day',
+    notes: [
+      {
+        kind: 'new',
+        text: 'Under the workload chart, a day-by-day strip: one square per day, each month under its part of the chart, coloured by how busy that day was. Hover a day to read it; click it to see the tasks running that day. In Compare mode each day is coloured by how it changed against the same weekday last year — red busier, navy quieter.',
+      },
+      {
+        kind: 'new',
+        text: 'The workload chart reads by month too: hover anywhere in a month for its hours (and last year’s, in Compare), click to see the tasks that started that month. Month names now sit in the middle of their month and light up with it.',
+      },
+      {
+        kind: 'improved',
+        text: 'The Mix panel is a two-ring donut with its list beside it — last year on the inner ring in Compare mode. It always keeps your chart groups (at most eight segments), even when the list is switched to individual types, and the list scrolls inside the panel instead of stretching it.',
+      },
+      {
+        kind: 'improved',
+        text: 'The bottom panels line up with the cards above, and on a 16:9 or 16:10 screen the whole dashboard fits without scrolling. Panels keep their size whatever you switch — grouping, readings, Compare. Squads demand distribution is hidden for now while a clearer design is chosen.',
+      },
+      {
+        kind: 'improved',
+        text: 'Task details is more compact: tags in one row, dates and people in one strip, each function on a line or two.',
+      },
+      {
+        kind: 'fixed',
+        text: 'With a panel open full screen, the tasks you click now open on top of it instead of behind it — and Escape closes the pop-up first, then full screen.',
+      },
+    ],
+  },
+  {
     version: '0.14.0',
     date: '2026-11-12',
     title: 'One Mix panel',

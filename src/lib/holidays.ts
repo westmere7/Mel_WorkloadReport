@@ -47,7 +47,7 @@ const fromISO = (s: string) => {
   return new Date(Date.UTC(y, m - 1, d))
 }
 const toISO = (dt: Date) => iso(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate())
-const addDays = (s: string, n: number) => {
+export const addDays = (s: string, n: number) => {
   const dt = fromISO(s)
   dt.setUTCDate(dt.getUTCDate() + n)
   return toISO(dt)

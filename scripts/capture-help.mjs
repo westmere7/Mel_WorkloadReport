@@ -81,9 +81,10 @@ await shot('dashboard-stats', statGrid)
 await shotUnion('effort-panels', [titled('Volume'), titled('Effort')])
 await shot('dashboard-workload', card('Workload & tasks'))
 await shot('dashboard-campaign', card('Asset count by campaign'))
-// The two mix donuts share a row — capture their parent grid as one image.
 await shot('dashboard-mixes', titled('Mix'))
-await shot('dashboard-demand', card('Squads demand distribution'))
+// The squads demand panel is hidden for now (Dashboard SHOW_SQUADS_DEMAND) — skip it
+// rather than wait for a card that isn't there.
+if (await card('Squads demand distribution').count()) await shot('dashboard-demand', card('Squads demand distribution'))
 
 // ── Scope controls (header crop) ─────────────────────────────────────────────
 // Function filter (left slot) through the span filter + Compare (right slot).

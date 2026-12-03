@@ -33,7 +33,8 @@ import { withFallback } from '../constants'
 import { cx, todayISO, formatDate, formatDayMonth } from '../lib/format'
 import { sliceTasksByFunctions } from '../lib/functionData'
 import { SpanFilter } from '../components/SpanFilter'
-import { filterBySpan, taskYears, type SpanMode } from '../lib/span'
+import { dateWindowLabel, filterBySpan, readDateWindow, taskYears, type SpanMode } from '../lib/span'
+import { buildYearLoad } from '../lib/calendar'
 import { COMMON_CAMPAIGNS, setDashboardPrefs, useDashboardPrefs, type DemandDim } from '../lib/dashboardPrefs'
 import { effortByAssetType, formatHours, hasAnyRate, taskEffortHours } from '../lib/effort'
 import { applyChartGroups, expandChartSelection } from '../lib/chartGroups'
@@ -47,6 +48,13 @@ const REST_SQUADS = 'All other squads'
 /** Stack key + display label for the "everyone else" segment of the squad-share chart. */
 const SHARE_KEYS = ['squad', 'rest']
 const REST_LABEL = 'Rest of GCMC'
+
+/**
+ * The Squads demand distribution panel (and a squad view's share of demand) is
+ * hidden for now: the campaign chart took its place under the Mix panel. Its code
+ * and data stay in place; flip this to bring it back under the campaign chart.
+ */
+const SHOW_SQUADS_DEMAND = false
 
 /** A drill-down's filters as a short title: "DOM · Videos · 2026". Long lists collapse to a count. */
 function drillTitle(sp: URLSearchParams): string {
@@ -63,6 +71,10 @@ function drillTitle(sp: URLSearchParams): string {
       part('type', 'work types'),
       part('function', 'functions'),
       year && `${year}${sp.get('half') ? ` ${sp.get('half')}` : ''}`,
+      (() => {
+        const w = readDateWindow(sp)
+        return w && dateWindowLabel(w)
+      })(),
     ]
       .filter(Boolean)
       .join(' · ') || 'All tasks'
@@ -309,6 +321,28 @@ export function Dashboard() {
     }
     return list
   }, [squadTasks, chartYear, compare, ytd, todayMD])
+  // Per-day effort for the strip under the workload chart — the Calendar page's
+  // figures (each task's hours spread over its start→end dates), for the chart's
+  // year, scoped to the same functions and squad as everything else.
+  const dayLoad = useMemo(
+    () => buildYearLoad(squadTasks, chartYear, 'effort', assetRates),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [squadTasks, chartYear, settings.assetRates],
+  )
+  // Compare mode: the baseline year's per-day effort, for the strip's year-on-year
+  // colours. Two loads because 52 weeks back from late December lands in the
+  // following year (e.g. 31 Dec 2026 − 364 days = 1 Jan 2026).
+  const dayCompare = useMemo(() => {
+    if (!compare) return undefined
+    const a = buildYearLoad(squadTasks, srcYear, 'effort', assetRates)
+    const b = buildYearLoad(squadTasks, srcYear + 1, 'effort', assetRates)
+    return {
+      valueOn: (iso: string) => (a.days.get(iso) ?? b.days.get(iso))?.value ?? 0,
+      shiftDays: 364 * Math.max(1, activeYear - srcYear),
+      label: String(srcYear),
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [compare, squadTasks, srcYear, activeYear, settings.assetRates])
   // ── Effort header aggregates ──────────────────────────────────────────────
   // Totals derived from the rates at render time; nothing here is stored, and the
   // count-based aggregates above are untouched.
@@ -431,20 +465,39 @@ export function Dashboard() {
   // Each click passes the chosen filter(s) PLUS the dashboard's current scope
   // (function selection + time span) via the URL query, so the Task List lands
   // on exactly the same task set the clicked number was counted from.
-  const goTasks = (params: Array<[string, string]>) => {
+  const goTasks = (params: Array<[string, string]>, opts: { ownWindow?: boolean } = {}) => {
     const sp = new URLSearchParams()
     for (const [k, v] of params) sp.append(k, v)
     // Carry the squad scope unless the click already names its own squads.
     if (squadFilter && !params.some(([k]) => k === 'squad')) sp.append('squad', squadFilter)
     for (const fn of fnFilter) sp.append('function', fn)
-    // `filtered` uses year-mode in compare; mirror that so counts line up.
+    // `filtered` uses year-mode in compare; mirror that so counts line up. A click
+    // that brings its OWN date window (a workload month or a heatmap day) skips the
+    // span: the workload chart always shows the whole year, whatever the span says.
     const effSpan = compare ? 'year' : span
-    if (effSpan !== 'total') {
+    if (effSpan !== 'total' && !opts.ownWindow) {
       sp.append('year', String(activeYear))
       if (effSpan === 'half') sp.append('half', half)
     }
     setDrill(sp)
   }
+  /** A month on the workload chart → the tasks that STARTED in it (what the line
+   *  adds up). With Match range on, the current month stops at today, like the line. */
+  const goMonth = (m: number) => {
+    const mm = String(m + 1).padStart(2, '0')
+    const last = String(new Date(Date.UTC(chartYear, m + 1, 0)).getUTCDate()).padStart(2, '0')
+    let to = `${chartYear}-${mm}-${last}`
+    if (compare && ytd && `${chartYear}-${todayMD}` < to) to = `${chartYear}-${todayMD}`
+    goTasks(
+      [
+        ['from', `${chartYear}-${mm}-01`],
+        ['to', to],
+      ],
+      { ownWindow: true },
+    )
+  }
+  /** A day in the strip → the tasks RUNNING that day (what its colour adds up). */
+  const goDay = (day: string) => goTasks([['on', day]], { ownWindow: true })
   const squadsInGroup = (group: string) =>
     withFallback(settings.squads).filter((s) => stakeholderGroup(s as Squad) === group)
   /** Every squad except the selected one — what a "rest" row/segment opens. */
@@ -709,6 +762,13 @@ export function Dashboard() {
     </Card>
   )
 
+  // Column grid shared by the stat-card row and the panel row under it, so their
+  // edges line up. Volume gets a wider column than Effort from 2xl (it carries two
+  // figures); a squad view stacks the two by-squad cards in one column.
+  const rowCols = squadFilter
+    ? 'lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1.05fr)_minmax(0,1.15fr)]'
+    : 'lg:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1.05fr)_minmax(0,1fr)_minmax(0,1fr)]'
+
   // The four lower panels, laid out per mode below.
   const workloadCard = (
     <Card className="flex min-h-0 flex-1 flex-col">
@@ -716,7 +776,7 @@ export function Dashboard() {
         // The period lives in the title, so the chart doesn't need a pill
         // repeating it underneath.
         title={`Workload & tasks in ${compare ? `${activeYear} over ${srcYear}` : chartYear}`}
-        subtitle="Effort per month, not asset count · hover or click a dot for task details"
+        subtitle="Effort per month, then day by day · hover a month, dot or day, click to open its tasks"
         action={
           // The "?" comes LAST and never shrinks, so it stays pinned to the
           // right edge; the hover readout grows into the space on its left
@@ -760,7 +820,9 @@ export function Dashboard() {
       {/* `relative` + `absolute inset-0` takes the chart out of flow so its
           measured height can't feed back and grow the flex parent (recharts
           ResponsiveContainer + flexbox growth loop). */}
-      <div className="relative min-h-[180px] flex-1">
+      {/* Tall enough for the chart plus the day strip and its legend; on a `fit` screen the card
+          simply fills the row, which fills the screen (see the page root). */}
+      <div className="relative min-h-[400px] flex-1 fit:min-h-[280px]">
         <div className="absolute inset-0">
           <AreaTrendChart
             data={byMonth}
@@ -781,6 +843,19 @@ export function Dashboard() {
             // Dots share the line's y-axis, so they must be valued the same way.
             taskValue={workloadValue}
             hideYLabels
+            onMonthClick={goMonth}
+            formatValue={formatHours}
+            heatmap={
+              ratesConfigured
+                ? {
+                    load: dayLoad,
+                    year: chartYear,
+                    today,
+                    onDayClick: goDay,
+                    compare: dayCompare,
+                  }
+                : undefined
+            }
             compare={
               compare
                 ? { data: srcByMonth, label: String(srcYear), currentLabel: String(activeYear), tasks: sourceTasks }
@@ -792,7 +867,7 @@ export function Dashboard() {
     </Card>
   )
   const campaignCard = (
-    <Card className="flex min-h-0 flex-1 flex-col">
+    <Card className="flex min-h-0 flex-1 flex-col fit:flex-[2]">
       <CardHeader
         title="Asset count by campaign"
         subtitle={`Total deliverables produced per campaign${campaignSubtitleSuffix}${compareSubtitleSuffix}`}
@@ -803,7 +878,7 @@ export function Dashboard() {
         </div>
       }
       />
-      <div className="relative min-h-[220px] flex-1">
+      <div className="relative min-h-[220px] flex-1 fit:min-h-[90px]">
         <div className="absolute inset-0">
           <VBarChart
             data={assetCampaignShown}
@@ -828,14 +903,17 @@ export function Dashboard() {
   // Asset mix + Work type mix (+ effort) in ONE panel — see components/MixPanel.
   const mixesRow = (
     <MixPanel
-      // 480px = the workload card opposite (both rows below use 480px) — keep in step.
-      className="h-[480px]"
+      // Fills its half of the row above the campaign chart (see the layout below).
+      className="min-h-0 min-w-0 flex-1"
       tasks={filtered}
       sourceTasks={sourceTasks}
       compare={{ on: compare, activeYear, srcYear }}
       settings={settings}
       assetGroups={assetGroups}
       typeGroups={typeGroups}
+      // The bar always uses the configured groups, whatever the list's Group switch says.
+      barAssetGroups={rawAssetGroups}
+      barTypeGroups={rawTypeGroups}
       emptyMessage={fnEmpty}
       onSelect={(view, members) =>
         goTasks(members.map((v) => [view === 'types' ? 'type' : 'asset', v] as [string, string]))
@@ -909,7 +987,7 @@ export function Dashboard() {
           </div>
         }
       />
-      <div className="relative min-h-[220px] flex-1">
+      <div className="relative min-h-[220px] flex-1 fit:min-h-[160px]">
         <div className="absolute inset-0">
           {squadFilter ? (
             <StackedBarChart
@@ -990,7 +1068,7 @@ export function Dashboard() {
   )
 
   return (
-    <div className="flex min-h-full flex-col gap-4">
+    <div className="flex min-h-full flex-col gap-4 fit:h-full">
       {/* Header stats: compact Volume panel + Effort panel + the two by-squad cards. */}
       {/* Volume gets a wider column than Effort — it carries two figures side by
           side, Effort only one. Only from 2xl though: at xl the uneven split
@@ -999,14 +1077,7 @@ export function Dashboard() {
       {/* Squad view: the two by-squad cards are just "squad vs everyone else", so they
           stack in ONE column (three columns, not four) and use the bigger SquadVsRest
           bars — a two-row ranking left most of a full-height card empty. */}
-      <div
-        className={cx(
-          'grid items-stretch gap-4 lg:grid-cols-2',
-          squadFilter
-            ? 'xl:grid-cols-3 2xl:grid-cols-[1.4fr_1.05fr_1.15fr]'
-            : 'xl:grid-cols-4 2xl:grid-cols-[1.4fr_1.05fr_1fr_1fr]',
-        )}
-      >
+      <div className={cx('grid items-stretch gap-4', rowCols)}>
         <VolumeCompactCard
           assets={summary.totalAssets}
           tasks={summary.totalTasks}
@@ -1038,36 +1109,30 @@ export function Dashboard() {
         )}
       </div>
 
-      {squadFilter ? (
-        // Squad view: a squad's campaign chart is usually a handful of bars, while its
-        // share of demand spans every type it asked for — so the bottom row gets its own
-        // split, campaign ⅓ and share of demand ⅔. The top row keeps workload | mixes.
-        <>
-          <div className="grid items-stretch gap-4 lg:grid-cols-2">
-            <div className="grid min-h-0 grid-rows-[480px]">{workloadCard}</div>
-            {mixesRow}
-          </div>
-          <div className="grid min-h-[300px] flex-1 items-stretch gap-4 lg:grid-cols-[1fr_2fr]">
-            {campaignCard}
-            {demandCard}
-          </div>
-        </>
-      ) : (
-        // Left: workload (fills height) above the campaign chart.
-        // Right: the mix donuts above the full-height squads-demand distribution.
-        <div className="grid min-h-0 flex-1 items-stretch gap-4 lg:grid-cols-2">
-          {/* Workload row (480px — matches the Mix panel opposite so the rows line up);
-              remaining space belongs to the campaign chart. */}
-          <div className="grid min-h-0 grid-rows-[480px_minmax(300px,1fr)] gap-4">
-            {workloadCard}
-            {campaignCard}
-          </div>
-          <div className="flex min-h-0 flex-col gap-4">
-            {mixesRow}
-            {demandCard}
-          </div>
+      {/* The panels below sit on the SAME column grid as the stat cards above
+          (rowCols), so their edges line up: the workload card spans the Volume +
+          Effort columns; Mix and, under it, the campaign chart span the two by-squad
+          columns (one column in a squad view). Squads demand is hidden for now (SHOW_SQUADS_DEMAND). On a "fit"
+          screen (xl and 900px+ tall, tailwind.config) the row fills the screen and the
+          right side splits evenly, so a 16:9 / 16:10 screen doesn't scroll; elsewhere the
+          panels keep their fixed heights and the page scrolls. */}
+      <div className={cx('grid min-h-0 flex-1 items-stretch gap-4', rowCols)}>
+        <div className="flex min-h-0 min-w-0 xl:col-span-2">{workloadCard}</div>
+        {/* Mix above the campaign chart, the two always the same height. */}
+        <div
+          className={cx(
+            // Two equal rows that share whatever height the row has (at least 330px
+            // each below the "fit" screen) — sized by the layout, never by content: every
+            // chart and list in them is absolutely positioned.
+            'grid min-h-0 min-w-0 grid-rows-[minmax(330px,1fr)_minmax(330px,1fr)] gap-4 fit:grid-rows-[minmax(0,1fr)_minmax(0,1fr)]',
+            !squadFilter && 'xl:col-span-2',
+          )}
+        >
+          <div className="flex min-h-0 min-w-0">{mixesRow}</div>
+          <div className="flex min-h-0 min-w-0">{campaignCard}</div>
+          {SHOW_SQUADS_DEMAND && demandCard}
         </div>
-      )}
+      </div>
 
       {/* Drill-down pop-up — the Task List over the dashboard. */}
       <Modal
@@ -1093,7 +1158,7 @@ export function Dashboard() {
 
       {/* Task details, opened by clicking a workload dot. Signed-in editors get
           an "Edit task details" button that swaps in the edit form below. */}
-      <Modal open={Boolean(viewTask)} onClose={() => setViewTask(null)} title="Task details" wide>
+      <Modal open={Boolean(viewTask)} onClose={() => setViewTask(null)} title="Task details" widthClass="max-w-3xl">
         {viewTask && (
           <TaskDetails
             task={viewTask}

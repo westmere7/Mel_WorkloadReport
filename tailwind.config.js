@@ -4,6 +4,13 @@ export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
+      screens: {
+        // A screen big enough for the dashboard to fit with no page scroll: wide
+        // (xl) AND at least 900px tall — a 1920×1080 / 1920×1200 browser and up. Shorter screens keep the
+        // roomier fixed panel heights and scroll as before. (Listed after the
+        // default screens, so `fit:` wins over `xl:`.)
+        fit: { raw: '(min-width: 1280px) and (min-height: 900px)' },
+      },
       colors: {
         // RMIT primary brand
         rmit: {

@@ -28,6 +28,9 @@ import { cx } from '../lib/format'
 import { useNameMarquee } from '../lib/useNameMarquee'
 import { useIsPresented } from './CardPresenter'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import type { YearLoad } from '../lib/calendar'
+import { MONTH_MID_FRAC, MONTH_START_FRAC, monthAtFrac, monthEndFrac } from '../lib/yearAxis'
+import { DayHeatmap, HeatLegend, YoYLegend, type HeatCompare } from './DayHeatmap'
 
 /** Donut ring: the dashboard size, the ceiling when a card is presented full
  *  screen, and the radii as a fraction of it (58/84 of 180, kept exactly). */
@@ -704,6 +707,35 @@ export function SquadVsRest({
   )
 }
 
+/** A category label broken into lines of ~12 characters (WrappedTick's rule). */
+function wrapLabel(label: string): string[] {
+  const lines: string[] = []
+  let cur = ''
+  for (const w of label.split(' ')) {
+    const next = cur ? `${cur} ${w}` : w
+    if (next.length > 12 && cur) {
+      lines.push(cur)
+      cur = w
+    } else {
+      cur = next
+    }
+  }
+  if (cur) lines.push(cur)
+  return lines
+}
+
+/** X-axis height that fits the tallest wrapped label — no more, so a chart whose
+ *  labels take one or two lines doesn't leave an empty band under them. */
+function wrappedAxisHeight(names: string[]): number {
+  const lines = Math.max(1, ...names.map((n) => wrapLabel(n).length))
+  return 8 + lines * 12
+}
+
+/** Y-axis width that fits the longest tick label ("1200" needs more than 28px). */
+function yAxisWidthFor(max: number): number {
+  return Math.max(24, 10 + String(Math.ceil(max * 1.1)).length * 7)
+}
+
 /** Horizontal category-axis tick that wraps long labels onto multiple lines. */
 function WrappedTick(props: {
   x?: number
@@ -714,19 +746,7 @@ function WrappedTick(props: {
 }) {
   const { x = 0, y = 0, payload, groups } = props
   const label = String(payload?.value ?? '')
-  const words = label.split(' ')
-  const lines: string[] = []
-  let cur = ''
-  for (const w of words) {
-    const next = cur ? `${cur} ${w}` : w
-    if (next.length > 12 && cur) {
-      lines.push(cur)
-      cur = w
-    } else {
-      cur = next
-    }
-  }
-  if (cur) lines.push(cur)
+  const lines = wrapLabel(label)
   const members = groups?.[label]
   // Icon sits centred just under the last label line (11px font: ~8px to the
   // first baseline, ~11.5px per extra line).
@@ -789,16 +809,16 @@ export function VBarChart({
     if (rows.length < minPoints) return <NotEnough message={emptyMessage} height={height} />
     return (
       <ResponsiveContainer width="100%" height={height}>
-        <BarChart data={rows} margin={{ left: 0, right: 8, top: 8, bottom: 4 }}>
+        <BarChart data={rows} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
           <XAxis
             dataKey="name"
             tick={<WrappedTick />}
             axisLine={false}
             tickLine={false}
             interval={0}
-            height={48}
+            height={wrappedAxisHeight(rows.map((r) => r.name))}
           />
-          <YAxis allowDecimals={false} tick={AXIS} axisLine={false} tickLine={false} width={28} />
+          <YAxis allowDecimals={false} tick={AXIS} axisLine={false} tickLine={false} width={yAxisWidthFor(Math.max(0, ...rows.flatMap((r) => [r.value, r.prev])))} />
           <Tooltip
             cursor={CURSOR}
             contentStyle={tooltipStyle}
@@ -838,16 +858,16 @@ export function VBarChart({
   if (data.length < minPoints) return <NotEnough message={emptyMessage} height={height} />
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <BarChart data={data} margin={{ left: 0, right: 8, top: 8, bottom: 4 }}>
+      <BarChart data={data} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
         <XAxis
           dataKey="name"
           tick={<WrappedTick />}
           axisLine={false}
           tickLine={false}
           interval={0}
-          height={48}
+          height={wrappedAxisHeight(data.map((d) => d.name))}
         />
-        <YAxis allowDecimals={false} tick={AXIS} axisLine={false} tickLine={false} width={28} />
+        <YAxis allowDecimals={false} tick={AXIS} axisLine={false} tickLine={false} width={yAxisWidthFor(Math.max(0, ...data.map((d) => d.value)))} />
         <Tooltip
           cursor={CURSOR}
           contentStyle={tooltipStyle}
@@ -1102,11 +1122,14 @@ function niceScale(peak: number): { top: number; ticks: number[] } {
   return { top, ticks }
 }
 
-const DOT_R = 3.5 // task-dot radius in px
-const DOT_R_HOT = 6 // hovered task-dot radius
+const DOT_R = 2.5 // task-dot radius in px (single-year mode)
+const DOT_R_HOT = 5 // hovered task-dot radius
 const DOT_R_COMPARE = 2.25 // smaller radius for the two overlaid year sets in compare mode
 const COL_STAGGER_MS = 700 // total left→right entry-animation spread
 const CYCLE_R = 44 // px radius of the Shift+wheel "cycle through nearby dots" pool
+// The pointer has to be this close (px) to a dot to hover it; anywhere further away
+// it hovers the MONTH under it instead, so the month can be read and clicked too.
+const DOT_HIT_R = 10
 
 /**
  * One dot per task, scattered under the workload line: x = the task's true
@@ -1126,6 +1149,8 @@ function TaskDotsLayer({
   hoveredId,
   onHover,
   onPick,
+  onHoverMonth,
+  onPickMonth,
   animKey = '',
   radius = DOT_R,
   interactive = true,
@@ -1135,6 +1160,12 @@ function TaskDotsLayer({
   offset?: { left: number; top: number; width: number; height: number }
   tasks?: Task[]
   maxVal?: number
+  /** The month under the pointer (0–11), or null on leave. `away` is true when no
+   *  dot is close enough to hover — the chart then shows the month's tooltip; when
+   *  a dot IS hovered its month is reported with `away` false (band only). */
+  onHoverMonth?: (month: number | null, away: boolean) => void
+  /** Click away from any dot: the month under the pointer. */
+  onPickMonth?: (month: number) => void
   /** A task's value on the shared y-axis. Defaults to its asset count; the
    *  dashboard swaps in effort hours so the dots stay on the line's scale. */
   taskValue?: (task: Task) => number
@@ -1185,7 +1216,8 @@ function TaskDotsLayer({
     return () => el.removeEventListener('wheel', onWheel)
   }, [interactive])
 
-  if (!offset || !tasks.length || maxVal <= 0) return null
+  // No early-out on an empty task list: the hit layer still serves month hover/click.
+  if (!offset || maxVal <= 0) return null
   const { left, top, width, height: plotH } = offset
   const minX = left + radius
   const maxX = left + width - radius
@@ -1228,20 +1260,27 @@ function TaskDotsLayer({
   }
 
   // Nearest dot by 2D distance so same-day dots (which differ only in y) can
-  // each be picked out with the pointer.
+  // each be picked out with the pointer — but only within DOT_HIT_R; further away
+  // the pointer is on the month, not a dot.
   const nearest = (clientX: number, clientY: number, box: DOMRect) => {
     const { mx, my } = toUser(clientX, clientY, box)
-    let best = placed[0]
-    let bestD = Infinity
+    let best: (typeof placed)[number] | null = null
+    let bestD = DOT_HIT_R * DOT_HIT_R
     for (const c of placed) {
       const d = (c.cx - mx) ** 2 + (c.cy - my) ** 2
-      if (d < bestD) {
+      if (d <= bestD) {
         bestD = d
         best = c
       }
     }
     return best
   }
+  /** Month (0–11) under a pointer position. */
+  const monthAt = (clientX: number, clientY: number, box: DOMRect) => {
+    const { mx } = toUser(clientX, clientY, box)
+    return monthAtFrac(Math.max(0, Math.min(1, (mx - left) / Math.max(1, width))) * xScaleMax)
+  }
+  const monthOfTask = (t: Task) => Number((t.startDate as string).slice(5, 7)) - 1
 
   // Every dot within CYCLE_R of the pointer, nearest first — the pool Shift+wheel
   // steps through so dots buried under others are still reachable.
@@ -1316,16 +1355,24 @@ function TaskDotsLayer({
             ptrRef.current = { x: e.clientX, y: e.clientY }
             const box = e.currentTarget.getBoundingClientRect()
             const c = nearest(e.clientX, e.clientY, box)
-            if (c && c.t.id !== hoveredId) onHover?.(c.t)
+            if (c) {
+              if (c.t.id !== hoveredId) onHover?.(c.t)
+              onHoverMonth?.(monthOfTask(c.t), false)
+            } else {
+              if (hoveredId) onHover?.(null)
+              onHoverMonth?.(monthAt(e.clientX, e.clientY, box), true)
+            }
           }}
           onMouseLeave={() => {
             ptrRef.current = null
             onHover?.(null)
+            onHoverMonth?.(null, false)
           }}
           onClick={(e) => {
             const box = e.currentTarget.getBoundingClientRect()
             const c = nearest(e.clientX, e.clientY, box)
             if (c) onPick?.(c.t)
+            else onPickMonth?.(monthAt(e.clientX, e.clientY, box))
           }}
         />
       )}
@@ -1333,30 +1380,46 @@ function TaskDotsLayer({
   )
 }
 
-// The workload chart shares ONE x-scale across the line and the task dots:
-// day-of-year as a 0–1 fraction (matching TaskDotsLayer's /366). Each month's
-// aggregate value sits at that month's mid-point, so the smooth curve peaks in
-// the middle of a month's span.
-const MONTH_MID_FRAC = Array.from({ length: 12 }, (_, m) =>
-  (new Date(2025, m, 15).getTime() - new Date(2025, 0, 1).getTime()) / 86400000 / 366,
-)
-// Month tick labels sit at each month's START (Jan 1, Feb 1, …) and flow to the
-// right, so a dot on the 1st of a month lines up directly under that month's
-// name instead of appearing half a month early (labels used to be mid-month).
-const MONTH_START_FRAC = Array.from({ length: 12 }, (_, m) =>
-  (new Date(2025, m, 1).getTime() - new Date(2025, 0, 1).getTime()) / 86400000 / 366,
-)
-const nearestMonthStartIndex = (frac: number) => {
-  let best = 0
-  let bestD = Infinity
-  for (let i = 0; i < MONTH_START_FRAC.length; i++) {
-    const d = Math.abs(MONTH_START_FRAC[i] - frac)
-    if (d < bestD) {
-      bestD = d
-      best = i
-    }
-  }
-  return best
+// The workload chart shares ONE x-scale across the line, the task dots, the month
+// band and the day strip below: day-of-year as a 0–1 fraction (lib/yearAxis).
+// Each month's aggregate value sits at that month's mid-point, so the smooth curve
+// peaks in the middle of a month's span; tick labels sit at month STARTS.
+
+/** Shades the hovered month's span behind the line and dots. */
+function MonthBandLayer({
+  offset,
+  month,
+  xScaleMax = 1,
+}: {
+  offset?: { left: number; top: number; width: number; height: number }
+  month: number | null
+  xScaleMax?: number
+}) {
+  if (!offset || month == null) return null
+  const { left, top, width, height } = offset
+  const x0 = left + (MONTH_START_FRAC[month] / xScaleMax) * width
+  const x1 = left + (Math.min(monthEndFrac(month), xScaleMax) / xScaleMax) * width
+  return <rect x={x0} y={top} width={Math.max(0, x1 - x0)} height={height} rx={4} fill="var(--chart-cursor)" pointerEvents="none" />
+}
+
+/** Live LAYOUT width of an element (ResizeObserver contentRect — unaffected by the
+ *  scale transform a presented card uses, so it matches the chart's own units).
+ *  A callback ref, so it starts measuring whenever the element mounts — the chart
+ *  can render its empty state first and the element only later. */
+function useLayoutWidth<T extends HTMLElement>(): [(el: T | null) => void, number] {
+  const [el, setEl] = useState<T | null>(null)
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    if (!el) return
+    setWidth(el.clientWidth)
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width ?? el.clientWidth
+      setWidth((prev) => (Math.abs(prev - w) < 0.5 ? prev : w))
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [el])
+  return [setEl, width]
 }
 
 /** Area chart of a value across the 12 months of the year. */
@@ -1373,7 +1436,24 @@ export function AreaTrendChart({
   fillToNow,
   taskValue = (t: Task) => t.assetTotal || 0,
   hideYLabels,
+  onMonthClick,
+  formatValue = (v: number) => Math.round(v).toLocaleString(),
+  heatmap,
 }: {
+  /** Click on a month (away from any dot) — 0–11 of the chart's year. */
+  onMonthClick?: (month: number) => void
+  /** How the month tooltip and day strip print a value (e.g. "1,234 h"). */
+  formatValue?: (v: number) => string
+  /** Per-day activity strip under the chart (GitHub style) — see DayHeatmap. */
+  heatmap?: {
+    load: YearLoad
+    year: number
+    /** ISO date — later days are drawn faded (planned work). */
+    today: string
+    onDayClick?: (day: string) => void
+    /** Compare mode: colour each day by its change against the baseline year. */
+    compare?: HeatCompare
+  }
   data: NamedCount[]
   height?: number | string
   minMonths?: number
@@ -1402,11 +1482,21 @@ export function AreaTrendChart({
   const squadColor = useSquadColor()
   const isMobile = useIsMobile()
   const [hoveredId, setHoveredId] = useState<string | null>(null)
+  // Month under the pointer (band), and whether it's hovered AWAY from any dot
+  // (then the month's own tooltip shows). A heatmap day highlights its month too.
+  const [hoverMonth, setHoverMonth] = useState<number | null>(null)
+  const [monthAway, setMonthAway] = useState(false)
+  const [hoverDay, setHoverDay] = useState<string | null>(null)
+  const [wrapRef, wrapW] = useLayoutWidth<HTMLDivElement>()
 
   // Act on hover: highlight the column, snap the dashed cursor, update readout.
   const setHover = (t: Task | null) => {
     setHoveredId(t?.id ?? null)
     onHoverTask?.(t)
+  }
+  const onHoverMonthAt = (m: number | null, away: boolean) => {
+    setHoverMonth(m)
+    setMonthAway(m != null && away)
   }
 
   // One dot per task with a start date and assets. Outside compare mode these are
@@ -1441,8 +1531,26 @@ export function AreaTrendChart({
 
   // With "match range" on the data stops at "now", so zoom the x-axis to Jan→now
   // (xMax) instead of the whole year; the drawn range then fills the plot width.
+  // The zoom ends at the END of the current month (not its mid-point), so every
+  // month in view — and its block in the day strip below — keeps its full width.
   const eps = 1e-6
-  const xMax = fillToNow && showNow ? nowFrac : 1
+  const xMax = fillToNow && showNow ? monthEndFrac(nowMonth as number) : 1
+  // Month starts inside the domain — grid lines and tick labels.
+  const monthTicks = MONTH_START_FRAC.filter((f) => f < xMax - eps)
+  const lastMonthInView = xMax < 1 ? (nowMonth as number) : 11
+  // Month labels sit at the CENTRE of each month's span (the grid lines stay on the
+  // month starts), so a name reads as the label of the band it sits under.
+  const monthCentres = Array.from(
+    { length: lastMonthInView + 1 },
+    (_, m) => (MONTH_START_FRAC[m] + Math.min(monthEndFrac(m), xMax)) / 2,
+  )
+  // Plot geometry in layout px (margin.left 0 + y-axis, margin.right 12), shared
+  // with the day strip and the month tooltip. The strip's weekday labels need a
+  // wider gutter than the hidden y-axis labels do.
+  const yAxisW = heatmap ? 30 : hideYLabels ? 8 : 32
+  const plotLeft = yAxisW
+  const plotW = Math.max(0, wrapW - yAxisW - 12)
+  const fracToX = (f: number) => plotLeft + (Math.min(f, xMax) / xMax) * plotW
 
   // Flat end-caps at the range's edges so the area/line spans the full plot width
   // even though the monthly points sit at month mid-points. The caps repeat the
@@ -1452,11 +1560,13 @@ export function AreaTrendChart({
   const last = rows[rows.length - 1]
   let areaRows: any[]
   if (xMax < 1) {
-    // Zoomed to Jan→now: keep the left end-cap (Jan 1) and drop every month past
-    // now — the current month already sits at the right edge (nowFrac), so no
-    // right end-cap is needed.
+    // Zoomed to Jan→now: end-caps at Jan 1 and at the end of the current month,
+    // and every month past now dropped.
     const inRange = rows.filter((r) => r.x <= xMax + eps)
-    areaRows = first ? [{ ...first, x: 0, anchor: true }, ...inRange] : inRange
+    const lastIn = inRange[inRange.length - 1]
+    areaRows = first
+      ? [{ ...first, x: 0, anchor: true }, ...inRange, ...(lastIn ? [{ ...lastIn, x: xMax, anchor: true }] : [])]
+      : inRange
   } else {
     const areaRowsFull =
       first && last
@@ -1532,8 +1642,79 @@ export function AreaTrendChart({
           dot: true,
         }))
 
+  // The month to shade: the one under the pointer (a dot's month when a dot is
+  // hovered), or a hovered day's month in the strip below.
+  const bandMonth = hoverMonth ?? (hoverDay ? Number(hoverDay.slice(5, 7)) - 1 : null)
+
+  // Month tooltip — only when the pointer is on a month AWAY from any dot (a
+  // hovered dot has the card header's readout instead).
+  let monthTip: React.ReactElement | null = null
+  if (monthAway && hoverMonth != null && hoverMonth <= lastMonthInView && plotW > 0) {
+    const m = hoverMonth
+    const r = rows[m] as { name?: string; value?: number | null; prev?: number } | undefined
+    const cur = Number(r?.value) || 0
+    const prev = compare ? Number(r?.prev) || 0 : null
+    const started = (tasks ?? []).filter((t) => t.startDate && Number(t.startDate.slice(5, 7)) - 1 === m).length
+    const yearLabel = compare ? compare.currentLabel : heatmap ? String(heatmap.year) : ''
+    const TIP_W = 210
+    const x0 = fracToX(MONTH_START_FRAC[m])
+    const x1 = fracToX(monthEndFrac(m))
+    const left = x1 + 10 + TIP_W <= wrapW ? x1 + 10 : Math.max(0, x0 - 10 - TIP_W)
+    const diff = prev != null ? cur - prev : 0
+    monthTip = (
+      <div
+        className="pointer-events-none absolute z-20 rounded-xl border border-line bg-card px-3 py-2 text-xs shadow-card"
+        style={{ left, top: 24, width: TIP_W }}
+      >
+        <div className="font-semibold text-ink">
+          {r?.name} {yearLabel}
+        </div>
+        <div className="mt-1 flex items-center gap-1.5">
+          <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: WORKLOAD_LINE }} />
+          <span className="font-semibold text-ink">{formatValue(cur)}</span>
+          <span className="text-muted">{compare ? `in ${compare.currentLabel}` : 'of effort'}</span>
+        </div>
+        {compare && prev != null && (
+          <>
+            <div className="mt-0.5 flex items-center gap-1.5">
+              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: compareColor }} />
+              <span className="font-semibold text-ink">{formatValue(prev)}</span>
+              <span className="text-muted">in {compare.label}</span>
+            </div>
+            <div className="mt-1 inline-flex rounded-md bg-subtle px-1.5 py-0.5 text-[11px] font-semibold text-ink">
+              {diff >= 0 ? '↗ +' : '↘ −'}
+              {formatValue(Math.abs(diff))}
+              {prev > 0 ? ` · ${diff >= 0 ? '+' : '−'}${Math.round(Math.abs(diff / prev) * 100)}%` : ''}
+            </div>
+          </>
+        )}
+        <div className="mt-1 text-muted">
+          {started} {started === 1 ? 'task' : 'tasks'} started
+        </div>
+        {onMonthClick && <div className="mt-1 text-[11px] text-faint">Click for this month’s tasks</div>}
+      </div>
+    )
+  }
+
+
   return (
-    <ResponsiveContainer width="100%" height={height}>
+    <div ref={wrapRef} className="flex w-full flex-col" style={{ height }}>
+      {/* Series key (the years in Compare mode, else the dot colours) — directly
+          under the card's title and description, above the chart. */}
+      {heatmap && legendItems.length > 0 && (
+        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+          {legendItems.map((it) => (
+            <span key={it.label} className="inline-flex items-center gap-1.5 font-semibold" style={{ color: it.color }}>
+              {it.line && <span className="inline-block h-0.5 w-3.5 rounded-full" style={{ backgroundColor: it.color }} />}
+              {it.dot && <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: it.color }} />}
+              {it.label}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="relative min-h-0 flex-1">
+        <div className="absolute inset-0">
+    <ResponsiveContainer width="100%" height="100%">
       <AreaChart data={areaRows} margin={{ left: 0, right: 12, top: 28, bottom: 4 }}>
         <defs>
           {/* RMIT red fill fading out toward the baseline */}
@@ -1548,23 +1729,37 @@ export function AreaTrendChart({
         <CartesianGrid
           stroke="var(--chart-grid)"
           strokeOpacity={0.6}
-          verticalValues={xMax < 1 ? MONTH_START_FRAC.filter((f) => f <= xMax + eps) : MONTH_START_FRAC}
+          verticalValues={monthTicks}
         />
+        {/* Hovered-month band — before the areas so it sits behind the line. */}
+        <Customized component={<MonthBandLayer month={bandMonth} xScaleMax={xMax} />} />
         <XAxis
           type="number"
           dataKey="x"
           domain={[0, xMax]}
-          ticks={xMax < 1 ? MONTH_START_FRAC.filter((f) => f <= xMax + eps) : MONTH_START_FRAC}
+          ticks={monthCentres}
           interval={0}
           tick={(props: { x?: number; y?: number; payload?: { value?: number } }) => {
             const { x = 0, y = 0, payload } = props
-            const name = rows[nearestMonthStartIndex(payload?.value ?? 0)]?.name ?? ''
-            // Anchor the label at the month's start and flow it right into the
-            // month's span, so a 1st-of-month dot sits under its name.
+            const m = monthAtFrac(payload?.value ?? 0)
+            const name = rows[m]?.name ?? ''
+            // The hovered month (band, dot or strip day) lights its label up too.
+            const on = m === bandMonth
             return (
-              <text x={x} y={y} dy={12} dx={2} textAnchor="start" fontSize={12} fill="var(--chart-axis)">
-                {name}
-              </text>
+              <g>
+                {on && <rect x={x - 19} y={y + 1} width={38} height={18} rx={9} fill="var(--chart-cursor)" />}
+                <text
+                  x={x}
+                  y={y}
+                  dy={14}
+                  textAnchor="middle"
+                  fontSize={12}
+                  fontWeight={on ? 700 : 400}
+                  fill={on ? 'var(--ink)' : 'var(--chart-axis)'}
+                >
+                  {name}
+                </text>
+              </g>
             )
           }}
           axisLine={false}
@@ -1580,11 +1775,11 @@ export function AreaTrendChart({
           tick={hideYLabels ? () => <g /> : AXIS}
           axisLine={false}
           tickLine={false}
-          width={hideYLabels ? 8 : 32}
+          width={yAxisW}
           domain={scaleMax > 0 ? [0, yTop] : undefined}
           ticks={scaleMax > 0 ? yTicks : undefined}
         />
-        {legendItems.length > 0 && (
+        {legendItems.length > 0 && !heatmap && (
           <Legend
             verticalAlign="bottom"
             content={() => (
@@ -1613,7 +1808,7 @@ export function AreaTrendChart({
             dataKey="prev"
             name={compare.label}
             stroke={compareColor}
-            strokeWidth={2}
+            strokeWidth={3}
             fill={compareColor}
             fillOpacity={0.06}
             dot={false} // see the target-year line: month dots look like tasks
@@ -1630,7 +1825,7 @@ export function AreaTrendChart({
           dataKey="value"
           name={compare ? compare.currentLabel : 'Workload'}
           stroke="#E61E2A"
-          strokeWidth={3}
+          strokeWidth={4}
           fill="url(#workloadFill)"
           // No month dots on the line — they read as individual tasks, which are
           // the scattered dots below. Hover still highlights the month (activeDot).
@@ -1641,7 +1836,7 @@ export function AreaTrendChart({
         />
         {/* Task dots are hidden on mobile — too dense to target there, and
             there's no room for the hover readout. */}
-        {!isMobile && !compare && scatterTasks.length > 0 && (
+        {!isMobile && !compare && (
           <Customized
             component={
               <TaskDotsLayer
@@ -1651,6 +1846,8 @@ export function AreaTrendChart({
                 hoveredId={hoveredId}
                 onHover={setHover}
                 onPick={(t) => onTaskClick?.(t)}
+                onHoverMonth={onHoverMonthAt}
+                onPickMonth={onMonthClick}
                 animKey={animKey}
                 xScaleMax={xMax}
                 taskValue={taskValue}
@@ -1662,7 +1859,7 @@ export function AreaTrendChart({
             One layer (not two) because overlapping hit rects would let only the
             upper one receive the pointer — merged, either year's tasks can be
             hovered/clicked, and Shift+wheel cycles the whole overlapping pool. */}
-        {!isMobile && compare && (sourceDots.length > 0 || targetDots.length > 0) && (
+        {!isMobile && compare && (
           <Customized
             component={
               <TaskDotsLayer
@@ -1673,6 +1870,8 @@ export function AreaTrendChart({
                 hoveredId={hoveredId}
                 onHover={setHover}
                 onPick={(t) => onTaskClick?.(t)}
+                onHoverMonth={onHoverMonthAt}
+                onPickMonth={onMonthClick}
                 animKey={`cmp-${animKey}`}
                 xScaleMax={xMax}
                 taskValue={taskValue}
@@ -1721,5 +1920,37 @@ export function AreaTrendChart({
         })}
       </AreaChart>
     </ResponsiveContainer>
+        </div>
+        {monthTip}
+      </div>
+      {heatmap && (
+        <div className="mt-5 shrink-0">
+          {!isMobile && (
+            <DayHeatmap
+              load={heatmap.load}
+              year={heatmap.year}
+              today={heatmap.today}
+              lastMonth={lastMonthInView}
+              plotLeft={plotLeft}
+              plotWidth={plotW}
+              xMax={xMax}
+              width={wrapW}
+              highlightMonth={bandMonth}
+              hoverDay={hoverDay}
+              onHoverDay={setHoverDay}
+              onDayClick={heatmap.onDayClick}
+              compare={heatmap.compare}
+              formatValue={formatValue}
+            />
+          )}
+          {/* The strip's own scale, under it on the left (the series key sits on top). */}
+          {!isMobile && (
+            <div className="mt-4 flex justify-start">
+              {heatmap.compare ? <YoYLegend label={heatmap.compare.label} /> : <HeatLegend />}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   )
 }

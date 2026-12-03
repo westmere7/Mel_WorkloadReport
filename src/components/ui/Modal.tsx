@@ -10,6 +10,9 @@ import { X } from 'lucide-react'
  */
 const openModals: object[] = []
 
+/** True while any modal is open — the full-screen card view leaves Escape to the modal. */
+export const isModalOpen = () => openModals.length > 0
+
 interface ModalProps {
   open: boolean
   onClose: () => void
@@ -36,6 +39,10 @@ export function Modal({ open, onClose, title, children, footer, wide, widthClass
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       if (openModals[openModals.length - 1] !== token) return
+      // Mark the key as handled: React closes this modal straight away, so a later
+      // listener (the full-screen card view) can't tell a modal was open — it checks
+      // defaultPrevented instead and leaves this Escape alone.
+      e.preventDefault()
       onCloseRef.current()
     }
     document.addEventListener('keydown', onKey)
@@ -57,7 +64,9 @@ export function Modal({ open, onClose, title, children, footer, wide, widthClass
   // nothing about the callers changes.
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-navy-900/70 p-4 backdrop-blur-sm sm:p-8"
+      // z-[70]: above a card shown full screen (CardPresenter, z 60–62), so a pop-up
+      // opened from it (the tasks behind a figure, a task's details) sits on top.
+      className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-navy-900/70 p-4 backdrop-blur-sm sm:p-8"
       onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
