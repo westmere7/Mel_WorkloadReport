@@ -34,11 +34,14 @@ export function TaskDetails({
   task,
   onClose,
   onEdit,
+  onEditAssets,
 }: {
   task: Task
   onClose?: () => void
   /** When provided, shows an "Edit task details" button (e.g. for signed-in editors). */
   onEdit?: () => void
+  /** When provided, shows an "Edit assets" button — the task form opened on its Assets panel. */
+  onEditAssets?: () => void
 }) {
   const { settings } = useStore()
   const [lightbox, setLightbox] = useState<string | null>(null)
@@ -324,8 +327,13 @@ export function TaskDetails({
 
       {task.mondayUrl && <MondayWorkloadButton key={task.id} task={task} />}
 
-      {(onClose || onEdit) && (
+      {(onClose || onEdit || onEditAssets) && (
         <div className="flex justify-end gap-2 border-t border-line pt-3">
+          {onEditAssets && (
+            <button className="btn-outline mr-auto" onClick={onEditAssets}>
+              Edit assets
+            </button>
+          )}
           {onEdit && (
             <button className="btn-primary" onClick={onEdit}>
               Edit task details

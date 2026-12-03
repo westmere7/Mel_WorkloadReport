@@ -2,7 +2,7 @@ import type { HubVideo } from '../lib/hubVideos'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // DEMO CONTENT for the Videos Hub — real videos from RMIT University's own YouTube
-// channel (@rmit), plus the GCMC 2025/2026 showreel (unlisted), so the page can be seen
+// channel (@rmit), so the page can be seen
 // working before the team's videos are linked on tasks. Titles, publish dates and the
 // first line of each description are RMIT's own (from the channel's public feeds; dates
 // marked "approximate" weren't in a feed). All were checked to allow embedding.
@@ -28,8 +28,6 @@ const FOLDER = {
 type Seed = [videoId: string, title: string, category: string, campaign: string, squad: string, date: string, fa: string, description: string, people?: string[]]
 
 const SEEDS: Seed[] = [
-  // Brand & culture — the GCMC showreel (UNLISTED on YouTube: checks the hub plays unlisted links)
-  ['3geq56mm-hc', 'GCMC Showreel 2025/2026', 'Brand & culture', 'Always On', 'DOM', '2026-12-03', FOLDER.brand, 'RMIT Global Content and Marketing showreel for 2025/2026 — the year’s work in one cut. Unlisted on YouTube.', ['Eden', 'Tran', 'Truc', 'Tuyet']],
 // Student life
   ['m1NChXr9jSM', 'Live in Melbourne and settling in', 'Student life', 'Pre-arrival', 'INTON', '2026-11-19', FOLDER.arrival, 'Find a place that feels like home, from student accommodation close to campus to a Melbourne share house.'],
   ['OAKU6VhzBjA', 'Get started at RMIT: Enrolment and unlock your services', 'Student life', 'Pre-arrival', 'INTON', '2026-11-16', FOLDER.arrival, 'We’ll walk you through enrolling in your classes and accessing RMIT student services before you arrive.'],
@@ -91,6 +89,7 @@ export const DEMO_VIDEOS: HubVideo[] = SEEDS.map(([videoId, title, category, cam
   key: `demo-${i}`,
   videoId,
   title,
+  categories: [category],
   category,
   campaign,
   squad,

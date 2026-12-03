@@ -26,6 +26,41 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.17.0',
+    date: '2026-12-04',
+    title: 'Videos Hub: categories, real videos, its own Settings',
+    notes: [
+      {
+        kind: 'new',
+        text: 'Video categories: defined in Settings → Videos Hub, each with a Material icon (pick from a searchable grid), in sidebar order. Every video now needs at least one — chosen in the task form and Quick add, where a new category can also be made on the spot.',
+      },
+      {
+        kind: 'new',
+        text: 'The Videos Hub now shows the team’s real videos from tasks. Titles are YouTube’s by default, or the asset’s name (Settings → Videos Hub → Video titles).',
+      },
+      {
+        kind: 'new',
+        text: 'Videos Hub Settings (signed in): add videos that aren’t on any task, and see every video the hub shows in one table — with its categories, source task, FA link and date.',
+      },
+      {
+        kind: 'new',
+        text: 'Videos Hub: open a video’s task from its card (“Open task”) or its details; signed in, edit the task or its assets right there. Browse by category or by upload date (last month, last year, a custom span).',
+      },
+      {
+        kind: 'improved',
+        text: 'Videos Hub: a calmer full view (facts list, YouTube link, FA link you can copy), Museo cover titles, a flatter menu switch, and the menu’s edge toggle hides when the pointer rests.',
+      },
+      {
+        kind: 'improved',
+        text: 'Settings is split into tabs — Dashboard, Calendar and Videos Hub — with the version in the header; Settings now sits at the bottom of the sidebar.',
+      },
+      {
+        kind: 'new',
+        text: 'Task List: when a search finds nothing, press Enter to start a new task with that name.',
+      },
+    ],
+  },
+  {
     version: '0.16.1',
     date: '2026-12-03',
     notes: [

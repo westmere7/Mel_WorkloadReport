@@ -12,6 +12,9 @@ import {
   normalizeKeywordMap,
   normalizeMondayBoards,
   normalizeChartGroups,
+  normalizeVideoCategories,
+  normalizeVideoHubPrefs,
+  normalizeHubVideos,
   normalizeAssetRates,
   normalizeRateLog,
   normalizeSizeDurations,
@@ -151,6 +154,24 @@ function isMissingKeywordsColumn(err: unknown): boolean {
     (msg.includes('squad_keywords') || msg.includes('campaign_keywords')) &&
     (msg.includes('column') || msg.includes('schema cache'))
   )
+}
+
+/** True if a Supabase error is complaining about a missing settings `hub_videos` column (pre-migration). */
+function isMissingHubVideosColumn(err: unknown): boolean {
+  const msg = ((err as { message?: string } | null)?.message ?? '').toLowerCase()
+  return msg.includes('hub_videos') && (msg.includes('column') || msg.includes('schema cache'))
+}
+
+/** True if a Supabase error is complaining about a missing settings `video_hub` column (pre-migration). */
+function isMissingVideoHubColumn(err: unknown): boolean {
+  const msg = ((err as { message?: string } | null)?.message ?? '').toLowerCase()
+  return msg.includes('video_hub') && (msg.includes('column') || msg.includes('schema cache'))
+}
+
+/** True if a Supabase error is complaining about a missing settings `video_categories` column (pre-migration). */
+function isMissingVideoCategoriesColumn(err: unknown): boolean {
+  const msg = ((err as { message?: string } | null)?.message ?? '').toLowerCase()
+  return msg.includes('video_categories') && (msg.includes('column') || msg.includes('schema cache'))
 }
 
 /** True if a Supabase error is complaining about a missing `chart_groups` column (pre-migration). */
@@ -745,6 +766,9 @@ export class SupabaseRepository implements Repository {
       campaignKeywords: normalizeKeywordMap(data.campaign_keywords),
       chartGroups: normalizeChartGroups(data.chart_groups),
       customHolidays: normalizeCustomHolidays(data.custom_holidays),
+      videoCategories: normalizeVideoCategories(data.video_categories),
+      videoHub: normalizeVideoHubPrefs(data.video_hub),
+      hubVideos: normalizeHubVideos(data.hub_videos),
     }
   }
 
@@ -775,8 +799,23 @@ export class SupabaseRepository implements Repository {
       asset_rates: settings.assetRates,
       asset_rates_log: settings.assetRatesLog ?? [],
       custom_holidays: settings.customHolidays ?? [],
+      video_categories: settings.videoCategories ?? [],
+      video_hub: settings.videoHub ?? { titleSource: 'youtube' },
+      hub_videos: settings.hubVideos ?? [],
     }
     let { data, error } = await upsert(payload)
+    if (error && isMissingHubVideosColumn(error)) {
+      delete payload.hub_videos
+      ;({ data, error } = await upsert(payload))
+    }
+    if (error && isMissingVideoHubColumn(error)) {
+      delete payload.video_hub
+      ;({ data, error } = await upsert(payload))
+    }
+    if (error && isMissingVideoCategoriesColumn(error)) {
+      delete payload.video_categories
+      ;({ data, error } = await upsert(payload))
+    }
     // Retry dropping columns the DB hasn't migrated yet, so the rest still saves.
     if (error && isMissingCustomHolidaysColumn(error)) {
       delete payload.custom_holidays
@@ -852,6 +891,9 @@ export class SupabaseRepository implements Repository {
         ? normalizeKeywordMap(data.campaign_keywords)
         : settings.campaignKeywords,
       chartGroups: data.chart_groups ? normalizeChartGroups(data.chart_groups) : settings.chartGroups,
+      videoCategories: data.video_categories ? normalizeVideoCategories(data.video_categories) : settings.videoCategories,
+      videoHub: data.video_hub ? normalizeVideoHubPrefs(data.video_hub) : settings.videoHub,
+      hubVideos: data.hub_videos ? normalizeHubVideos(data.hub_videos) : settings.hubVideos,
     }
   }
 

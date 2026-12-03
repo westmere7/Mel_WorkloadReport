@@ -27,9 +27,10 @@ export default function App() {
       />
 
       {/* GCMC Videos Hub — a dedicated, public page: store only, with its own sidebar
-          (categories) and none of the app's sidebar or header. */}
+          (categories) and none of the app's sidebar or header. /videos/settings is its
+          signed-in-only Settings (add videos that aren't on a task; overview table). */}
       <Route
-        path="/videos"
+        path="/videos/*"
         element={
           <StoreProvider>
             <VideosHubPage />

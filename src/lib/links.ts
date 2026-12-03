@@ -102,6 +102,8 @@ export function lineProblems(lines: AssetLine[]): string[] {
       const c = checkAssetUrl(l.faUrl)
       if (!c.ok) out.push(`${who}: FA link — ${c.reason}`)
     }
+    const bare = l.videos.filter((v) => !v.categories?.length).length
+    if (bare) out.push(`${who}: pick a Videos Hub category for ${bare === 1 && l.videos.length === 1 ? 'its video' : bare === 1 ? '1 video' : `${bare} videos`}.`)
   })
   for (const k of duplicateNames(lines.filter((l) => !lineIsEmpty(l)))) {
     const name = lines.find((l) => nameKey(l.name) === k)!.name.trim()
@@ -122,7 +124,7 @@ export function cleanLines(lines: AssetLine[]): AssetLine[] {
 
 /** Stable text form of the lines, for "has anything changed" checks. */
 export const linesSignature = (lines: AssetLine[]) =>
-  lines.map((l) => [l.id, l.name.trim(), l.faUrl.trim(), l.imageIds.join(','), l.videos.map((v) => `${v.provider}:${v.videoId}`).join(',')].join('|'))
+  lines.map((l) => [l.id, l.name.trim(), l.faUrl.trim(), l.imageIds.join(','), l.videos.map((v) => `${v.provider}:${v.videoId}:${(v.categories ?? []).join('+')}`).join(',')].join('|'))
 
 // ── Asset links ─────────────────────────────────────────────────────────────
 
@@ -231,6 +233,25 @@ export function videoWatchUrl(v: Pick<ShowcaseVideo, 'provider' | 'videoId'>): s
  *    that needs no API key (YouTube's oEmbed sends no CORS headers).
  *  · Vimeo: its oEmbed endpoint (CORS-enabled) answers 404 for a missing or private video.
  */
+/** YouTube's own title for a video (public oEmbed; no key) — tidied, or undefined if unreachable. */
+export async function youtubeTitle(videoId: string): Promise<string | undefined> {
+  try {
+    const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`)
+    if (!res.ok) return undefined
+    const j = (await res.json()) as { title?: string }
+    return j.title ? tidyVideoTitle(j.title) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Drops a trailing channel tag ("… | RMIT University") and doubled spaces. */
+export const tidyVideoTitle = (t: string) =>
+  t
+    .replace(/\s*\|\s*RMIT University\s*$/i, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+
 export async function verifyVideo(p: { provider: 'youtube' | 'vimeo'; videoId: string; url: string }): Promise<{ ok: true; title?: string; thumb?: string } | { ok: false; reason: string }> {
   if (p.provider === 'youtube') {
     const ok = await new Promise<boolean>((resolve) => {
@@ -246,7 +267,9 @@ export async function verifyVideo(p: { provider: 'youtube' | 'vimeo'; videoId: s
       }
       img.src = `https://i.ytimg.com/vi/${p.videoId}/hqdefault.jpg`
     })
-    return ok ? { ok: true } : { ok: false, reason: 'YouTube has no public video at that link (deleted, private or mistyped?).' }
+    if (!ok) return { ok: false, reason: 'YouTube has no public video at that link (deleted, private or mistyped?).' }
+    // Its title is kept with the video (the Videos Hub's default name for it); unlisted videos have one too.
+    return { ok: true, title: await youtubeTitle(p.videoId) }
   }
   try {
     const res = await fetch(`https://vimeo.com/api/oembed.json?url=${encodeURIComponent(`https://vimeo.com/${p.videoId}`)}`)
@@ -258,6 +281,24 @@ export async function verifyVideo(p: { provider: 'youtube' | 'vimeo'; videoId: s
   }
 }
 
-export function makeVideo(p: { provider: 'youtube' | 'vimeo'; videoId: string; url: string }, extra: { title?: string; thumb?: string } = {}): ShowcaseVideo {
-  return { id: newId(), url: p.url, provider: p.provider, videoId: p.videoId, ...(extra.title ? { title: extra.title } : {}), ...(extra.thumb ? { thumb: extra.thumb } : {}) }
+export function makeVideo(
+  p: { provider: 'youtube' | 'vimeo'; videoId: string; url: string },
+  extra: { title?: string; thumb?: string; categories?: string[] } = {},
+): ShowcaseVideo {
+  return {
+    id: newId(),
+    url: p.url,
+    provider: p.provider,
+    videoId: p.videoId,
+    ...(extra.title ? { title: extra.title } : {}),
+    ...(extra.thumb ? { thumb: extra.thumb } : {}),
+    categories: [...(extra.categories ?? [])],
+    addedAt: localToday(),
+  }
+}
+
+/** Today as YYYY-MM-DD in local time (a video's "upload date" in the hub). */
+function localToday() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }

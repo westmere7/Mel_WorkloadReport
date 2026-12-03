@@ -4,6 +4,7 @@ import { Modal } from './ui/Modal'
 import { useStore } from '../data/store'
 import { autoAssetName, checkAssetUrl, makeVideo, normalizeLinks, parseVideoUrl, verifyVideo, videoThumb } from '../lib/links'
 import { FaLinkInput } from './FaLinkInput'
+import { VideoCategoryPicker } from './VideoCategoryChips'
 import { cx, toMessage } from '../lib/format'
 import type { AssetLine, Task } from '../types'
 
@@ -21,6 +22,8 @@ export function QuickAddAssetModal({ task, onClose, onOpenFull }: { task: Task; 
   const [name, setName] = useState(() => autoAssetName(lines, lines.length))
   const [fa, setFa] = useState('')
   const [video, setVideo] = useState('')
+  // Videos Hub categories — required (one or more) once a video is given.
+  const [cats, setCats] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -54,7 +57,8 @@ export function QuickAddAssetModal({ task, onClose, onOpenFull }: { task: Task; 
   }, [vKey])
   const vState = vCheck && vCheck.key === vKey ? vCheck : null
   const videoReady = !vParse || (vParse.ok && vState?.state === 'ok')
-  const canSave = !nameProblem && (!faCheck || faCheck.ok) && videoReady && !saving
+  const catsMissing = !!vParse && cats.length === 0
+  const canSave = !nameProblem && (!faCheck || faCheck.ok) && videoReady && !catsMissing && !saving
 
   const save = async () => {
     if (!canSave) return
@@ -62,7 +66,7 @@ export function QuickAddAssetModal({ task, onClose, onOpenFull }: { task: Task; 
     setError(null)
     try {
       const line: AssetLine = { id: crypto.randomUUID(), name: nameTrim, faUrl: faCheck?.ok ? faCheck.url : '', imageIds: [], videos: [] }
-      if (vParse?.ok && vState?.state === 'ok') line.videos = [makeVideo(vParse, { title: vState.title, thumb: vState.thumb })]
+      if (vParse?.ok && vState?.state === 'ok') line.videos = [makeVideo(vParse, { title: vState.title, thumb: vState.thumb, categories: cats })]
       // Built from the task's CURRENT stored values, so nothing else on it changes.
       const { id, createdAt: _c, updatedAt: _u, createdBy: _b, ...input } = live
       await updateTask(id, { ...input, links: { lines: [...lines, line] } })
@@ -147,6 +151,18 @@ export function QuickAddAssetModal({ task, onClose, onOpenFull }: { task: Task; 
             </div>
           )}
         </Field>
+
+        {vParse && (
+          <div className="-mt-1 space-y-1.5">
+            <span className="flex items-baseline gap-1.5 text-xs font-semibold text-ink">
+              Category<span className="text-rmit-red">*</span>
+              <span className="font-normal text-faint">one or more — files the video in the Videos Hub</span>
+            </span>
+            <div>
+              <VideoCategoryPicker value={cats} onChange={setCats} label="Video categories" />
+            </div>
+          </div>
+        )}
 
         <p className="text-[11px] text-faint">
           Demo images are uploaded in the{' '}

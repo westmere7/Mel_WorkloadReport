@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, ChevronsUpDown, ExternalLink, ImagePlus, Loader2, Play, Plus, Trash2, Video, X } from 'lucide-react'
 import type { AssetLine, ShowcaseVideo, TaskImage } from '../types'
+import { VideoCategoryPicker } from './VideoCategoryChips'
 import { MAX_LINES, MAX_VIDEOS_PER_LINE, autoAssetName, checkAssetUrl, duplicateNames, lineIsEmpty, lineProblems, linkHost, makeVideo, newLine, parseVideoUrl, verifyVideo, videoThumb } from '../lib/links'
 import { ACCEPTED_IMAGE_TYPES } from '../lib/image'
 import { cx } from '../lib/format'
@@ -302,6 +303,9 @@ function LineCard({
   const [vUrl, setVUrl] = useState('')
   const [vErr, setVErr] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
+  // Videos Hub categories for the video being added (required, one or more).
+  const [vCats, setVCats] = useState<string[]>([])
+  const [vCatsMissing, setVCatsMissing] = useState(false)
 
   const lineId = line.id
   useEffect(() => setPending(lineId, vUrl.trim().length > 0 || checking), [lineId, vUrl, checking, setPending])
@@ -319,15 +323,20 @@ function LineCard({
     const p = parseVideoUrl(vUrl)
     if (!p.ok) return setVErr(p.reason)
     if (line.videos.some((v) => v.provider === p.provider && v.videoId === p.videoId)) return setVErr('That video is already on this line.')
+    if (vCats.length === 0) return setVCatsMissing(true)
     setChecking(true)
     setVErr(null)
     const res = await verifyVideo(p)
     setChecking(false)
     if (!res.ok) return setVErr(res.reason)
-    update({ videos: [...line.videos, makeVideo(p, { title: res.title, thumb: res.thumb })] })
+    update({ videos: [...line.videos, makeVideo(p, { title: res.title, thumb: res.thumb, categories: vCats })] })
     setVUrl('')
+    setVCats([])
+    setVCatsMissing(false)
     setVideoOpen(false)
   }
+  const setVideoCats = (id: string, categories: string[]) =>
+    update({ videos: line.videos.map((v) => (v.id === id ? { ...v, categories } : v)) })
   const removeVideo = (v: ShowcaseVideo) => update({ videos: line.videos.filter((x) => x.id !== v.id) })
 
   // The line's two actions, always at the end of its first row — boxed so they read as buttons.
@@ -487,6 +496,25 @@ function LineCard({
       </div>
       )}
 
+      {/* Each video's Videos Hub category (required) — one compact picker per video, in order. */}
+      {line.videos.length > 0 && (
+        <div className="ml-8 mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+          {line.videos.map((v, i) => (
+            <span key={v.id} className="inline-flex min-w-0 items-center gap-2">
+              <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide text-muted">
+                {line.videos.length > 1 ? `Video ${i + 1}` : 'Hub category'}
+              </span>
+              <VideoCategoryPicker
+                value={v.categories ?? []}
+                onChange={(c) => setVideoCats(v.id, c)}
+                invalid={showProblems}
+                label={line.videos.length > 1 ? `Video ${i + 1} categories` : 'Video categories'}
+              />
+            </span>
+          ))}
+        </div>
+      )}
+
       {videoOpen && (
         <div className="ml-8 mt-2 space-y-1">
           <div className="flex flex-wrap gap-2">
@@ -507,6 +535,15 @@ function LineCard({
               aria-label="Video link"
               className={cx('input min-w-[14rem] flex-1 py-1.5 text-sm', parsed && !parsed.ok && 'border-rmit-red')}
             />
+            <VideoCategoryPicker
+              value={vCats}
+              onChange={(c) => {
+                setVCats(c)
+                if (c.length) setVCatsMissing(false)
+              }}
+              invalid={vCatsMissing}
+              label="New video categories"
+            />
             <button type="button" onClick={() => void addVideo()} disabled={!parsed?.ok || checking} className="btn-primary shrink-0 py-1.5 text-sm disabled:opacity-40">
               {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               {checking ? 'Checking…' : 'Check & add'}
@@ -516,6 +553,8 @@ function LineCard({
               onClick={() => {
                 setVUrl('')
                 setVErr(null)
+                setVCats([])
+                setVCatsMissing(false)
                 setVideoOpen(false)
               }}
               title="Cancel"
@@ -532,6 +571,7 @@ function LineCard({
                   : `${parsed?.ok && parsed.provider === 'vimeo' ? 'Vimeo' : 'YouTube'} video — it will be checked before it's added.`)}
             </p>
           )}
+          {vCatsMissing && <p className="text-[11px] font-medium text-rmit-red">Pick at least one category — it files the video in the Videos Hub.</p>}
         </div>
       )}
       </div>

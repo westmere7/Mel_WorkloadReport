@@ -112,6 +112,49 @@ export interface ShowcaseVideo {
   title?: string
   /** Thumbnail URL the provider reported at verification (Vimeo; YouTube's is derived). */
   thumb?: string
+  /** Videos Hub category ids (from `AppSettings.videoCategories`) — one or more, required
+   *  when the video is added. Ids, not names, so renaming a category never touches tasks.
+   *  Absent on videos saved before categories existed. */
+  categories?: string[]
+  /** When the video was added (ISO date) — its "upload date" in the Videos Hub. */
+  addedAt?: string
+  /** Optional short description shown in the Videos Hub. */
+  description?: string
+}
+
+/**
+ * A video shown in the Videos Hub that ISN'T on any task — added in the hub's own
+ * Settings (signed-in only). YouTube only (the hub plays YouTube).
+ */
+export interface StandaloneVideo {
+  id: string
+  url: string
+  videoId: string
+  /** Shown in the hub — YouTube's title when added, editable. */
+  title: string
+  /** Videos Hub category ids (one or more). */
+  categories: string[]
+  /** Upload date (ISO YYYY-MM-DD) — what the hub's time filters use. */
+  addedAt: string
+  /** Final-artwork link — '' when none. */
+  faUrl: string
+  description?: string
+  /** Who added it (the signed-in username). */
+  addedBy?: string
+}
+
+/** Videos Hub display preferences (Settings → Videos Hub). */
+export interface VideoHubPrefs {
+  /** What a video is called in the hub: its YouTube title (default) or its asset line's name. */
+  titleSource: 'youtube' | 'asset'
+}
+
+/** A Videos Hub category: a stable id, a name and a Material Symbols icon name (e.g. "school"). */
+export interface VideoCategory {
+  /** Stable — videos store this, so the name can change freely. */
+  id: string
+  name: string
+  icon: string
 }
 
 /**
@@ -303,6 +346,13 @@ export interface AppSettings {
   chartGroups: ChartGroups
   /** Team-defined holidays and closures (Settings → Holidays). See CustomHoliday. */
   customHolidays: CustomHoliday[]
+  /** Videos Hub categories, in display order (Settings → Videos Hub). Videos pick one or
+   *  more of these when they're added to a task's asset line. */
+  videoCategories: VideoCategory[]
+  /** Videos Hub display preferences (Settings → Videos Hub). */
+  videoHub: VideoHubPrefs
+  /** Videos added straight to the hub (not on a task) — the hub's own Settings. */
+  hubVideos: StandaloneVideo[]
 }
 
 /** Empty breakdown helper. */

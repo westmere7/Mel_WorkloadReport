@@ -8,6 +8,8 @@ import type { Task, TaskInput } from '../types'
 
 interface NewTaskContextValue {
   openNewTask: () => void
+  /** New task with its name already filled in (e.g. a Task List search that found nothing). */
+  openNewTaskNamed: (name: string) => void
 }
 
 const NewTaskContext = createContext<NewTaskContextValue | null>(null)
@@ -25,11 +27,16 @@ export function NewTaskProvider({ children }: { children: ReactNode }) {
   const [starred, setStarred] = useState(false)
   // Task opened via "edit the existing task instead" (duplicate-code handoff).
   const [editTask, setEditTask] = useState<Task | null>(null)
+  // Name to start the new task with, and a counter so each opening gets a fresh form.
+  const [prefillName, setPrefillName] = useState('')
+  const [openCount, setOpenCount] = useState(0)
   const { createTask, updateTask, tasks } = useStore()
   const navigate = useNavigate()
 
-  const openNew = () => {
+  const openNew = (name = '') => {
     setStarred(false) // fresh star each time the dialog opens
+    setPrefillName(name)
+    setOpenCount((n) => n + 1)
     setOpen(true)
   }
 
@@ -37,7 +44,7 @@ export function NewTaskProvider({ children }: { children: ReactNode }) {
   // list. This is just its position — it re-flows as tasks are added/removed.
   const nextNo = tasks.length + 1
 
-  const value = useMemo<NewTaskContextValue>(() => ({ openNewTask: openNew }), [])
+  const value = useMemo<NewTaskContextValue>(() => ({ openNewTask: () => openNew(), openNewTaskNamed: (name: string) => openNew(name) }), [])
 
   const handleSubmit = async (input: TaskInput) => {
     await createTask(input)
@@ -67,6 +74,8 @@ export function NewTaskProvider({ children }: { children: ReactNode }) {
         closeOnBackdrop={false}
       >
         <TaskForm
+          key={openCount}
+          initialName={prefillName}
           submitLabel="Register task"
           starred={starred}
           onSubmit={handleSubmit}

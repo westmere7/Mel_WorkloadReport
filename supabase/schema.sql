@@ -172,6 +172,20 @@ alter table public.settings
 alter table public.settings
   add column if not exists custom_holidays jsonb not null default '[]'::jsonb;
 
+-- Videos Hub categories (Settings → Videos Hub): ordered [{ id, name, icon }], icon is a
+-- Material Symbols name. Videos on task asset lines reference them by id.
+alter table public.settings
+  add column if not exists video_categories jsonb not null default '[]'::jsonb;
+
+-- Videos Hub display preferences (Settings → Videos Hub): { titleSource: 'youtube' | 'asset' }.
+alter table public.settings
+  add column if not exists video_hub jsonb not null default '{"titleSource":"youtube"}'::jsonb;
+
+-- Videos added straight to the Videos Hub (not on any task) — the hub's own Settings:
+-- [{ id, url, videoId, title, categories:[category ids], addedAt, faUrl, description?, addedBy? }]
+alter table public.settings
+  add column if not exists hub_videos jsonb not null default '[]'::jsonb;
+
 -- GCMC functions that record workload (task-form tabs). Array of
 -- { name, color, workTypes, assetTypes }; order = tab order. The type lists are
 -- INCLUSIONS (only listed types appear on that tab); the seed offers the full

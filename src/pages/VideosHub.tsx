@@ -1,39 +1,41 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft,
-  Backpack,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
-  Clapperboard,
-  FlaskConical,
+  ClipboardList,
   FolderOpen,
-  GraduationCap,
-  HandHeart,
-  Heart,
+  Settings,
   LayoutGrid,
-  Mic,
   Moon,
-  Palette,
   Play,
   Search,
-  Sparkles,
   Sun,
-  Users,
   Volume2,
   VolumeX,
   X,
   type LucideIcon,
+  CalendarDays,
+  CalendarRange,
+  Clock,
+  SlidersHorizontal,
+  Tags,
 } from 'lucide-react'
 import { YtPlayer } from '../components/hub/YtPlayer'
 import { VideoDetail } from '../components/hub/VideoDetail'
-import { TASK_VIDEO_CATEGORY, byDate, useHubVideos, type HubVideo } from '../lib/hubVideos'
-import { DEMO_CATEGORIES } from '../data/demoVideos'
+import { UNCATEGORISED, byDate, useHubVideos, type HubVideo } from '../lib/hubVideos'
+import { useStore } from '../data/store'
+import { MIcon } from '../components/ui/MIcon'
+import { isModalOpen } from '../components/ui/Modal'
+import { HubTaskModal } from '../components/hub/HubTaskModal'
+import { HubSettings } from '../components/hub/HubSettings'
+import { useAuth } from '../lib/auth'
+import { BrandDivider, HubWordmark, previewBrandVariant } from '../components/hub/HubBrand'
 import { loadYouTubeApi, ytPoster } from '../lib/youtube'
 import { useTheme } from '../lib/theme'
-import { linkHost } from '../lib/links'
 import { cx, formatDate } from '../lib/format'
 
 /**
@@ -52,16 +54,43 @@ const RECENT_MAX = 4
 const MENU_KEY = 'mwr.hub.menu'
 const RECENT_KEY = 'mwr.hub.recent'
 
-/** Sidebar icon per category (anything new falls back to a clapperboard). */
-const CATEGORY_ICON: Record<string, LucideIcon> = {
-  [TASK_VIDEO_CATEGORY]: Users,
-  'Student life': Backpack,
-  'Study at RMIT': GraduationCap,
-  Research: FlaskConical,
-  'Design & art': Palette,
-  'Talks & events': Mic,
-  'Community & impact': HandHeart,
-  'Brand & culture': Heart,
+const MODE_KEY = 'mwr.hub.mode'
+
+// ── Time filters (by upload date) ──
+const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const isoDaysAgo = (n: number) => {
+  const d = new Date()
+  d.setDate(d.getDate() - n)
+  return isoDay(d)
+}
+type TimeKey = 'month' | 'year' | 'custom'
+const TIME_OPTIONS: { key: TimeKey; label: string; icon: LucideIcon }[] = [
+  { key: 'month', label: 'Last month', icon: CalendarDays },
+  { key: 'year', label: 'Last year', icon: CalendarRange },
+  { key: 'custom', label: 'Custom span', icon: SlidersHorizontal },
+]
+/** Upload-date window for a time option, inclusive ISO days. Rolling: the last 30 / 365 days. */
+function timeWindow(key: TimeKey, span: { from: string; to: string }): [string, string] {
+  const today = isoDay(new Date())
+  if (key === 'month') return [isoDaysAgo(30), today]
+  if (key === 'year') return [isoDaysAgo(365), today]
+  return span.from <= span.to ? [span.from, span.to] : [span.to, span.from]
+}
+const inWindow = (v: HubVideo, [a, b]: [string, string]) => !!v.date && v.date >= a && v.date <= b
+
+/** Opens a task's details over the hub (the cards' "Open task"). */
+const OpenTaskContext = createContext<(taskId: string) => void>(() => {})
+
+/** Sidebar glyph: a lucide icon, or a category's Material icon (Settings → Videos Hub). */
+type IconLike = LucideIcon | ((p: { className?: string }) => React.ReactElement)
+const glyphCache = new Map<string, IconLike>()
+const materialGlyph = (name: string): IconLike => {
+  let g = glyphCache.get(name)
+  if (!g) {
+    g = ({ className }: { className?: string }) => <MIcon name={name} size={20} className={className} />
+    glyphCache.set(name, g)
+  }
+  return g
 }
 
 /** Per-browser view memory (never shared, never required) — guarded for private windows. */
@@ -104,9 +133,34 @@ const shuffle = <T,>(a: T[]) => {
  */
 export function VideosHubPage() {
   const videos = useHubVideos()
+  // The menu's edge toggle (hairline + round button) shows while the pointer MOVES over
+  // the menu, and fades after 1 s without movement (or when it leaves).
+  const [edgeAwake, setEdgeAwake] = useState(false)
+  const edgeTimer = useRef(0)
+  const wakeEdge = () => {
+    setEdgeAwake(true)
+    window.clearTimeout(edgeTimer.current)
+    edgeTimer.current = window.setTimeout(() => setEdgeAwake(false), 1000)
+  }
+  useEffect(() => () => window.clearTimeout(edgeTimer.current), [])
+  // /videos/settings — the hub's own Settings, for signed-in team members only.
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const { canEdit } = useAuth()
+  const inSettings = /^\/videos\/settings\/?$/.test(pathname)
+  useEffect(() => {
+    if (inSettings && !canEdit) navigate('/videos', { replace: true })
+  }, [inSettings, canEdit, navigate])
+  // A task's details, opened from a card's "Open task" (read-only, over the page).
+  const [taskId, setTaskId] = useState<string | null>(null)
+  const [brandVariant] = useState(previewBrandVariant)
   const { theme, toggle: toggleTheme } = useTheme()
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<string | null>(null)
+  // Browse by category OR by time (upload date) — one at a time; the mode is remembered per browser.
+  const [filterMode, setFilterMode] = useState<'category' | 'time'>(() => (readLocal<string>(MODE_KEY, 'category') === 'time' ? 'time' : 'category'))
+  const [timeRange, setTimeRange] = useState<TimeKey | null>(null)
+  const [span, setSpan] = useState(() => ({ from: isoDaysAgo(90), to: isoDay(new Date()) }))
   const [open, setOpen] = useState<HubVideo | null>(null)
   const [coverMuted, setCoverMuted] = useState(true)
   const [menuOpen, setMenuOpen] = useState(() => readLocal<string>(MENU_KEY, 'shown') !== 'hidden')
@@ -180,37 +234,76 @@ export function VideosHubPage() {
   const cover = featured[featIdx] ?? null
   const step = (d: 1 | -1) => setFeatIdx((i) => (i + d + featured.length) % Math.max(1, featured.length))
 
+  // Categories in Settings order (only those with videos); a video counts in each of its categories.
+  const { settings } = useStore()
+  const categoryIcon = (name: string) =>
+    settings.videoCategories?.find((c) => c.name === name)?.icon ?? (name === UNCATEGORISED ? 'category' : 'movie')
   const categories = useMemo(() => {
     const count = new Map<string, number>()
-    for (const v of videos) count.set(v.category, (count.get(v.category) ?? 0) + 1)
-    const order = [TASK_VIDEO_CATEGORY, ...DEMO_CATEGORIES]
-    const names = [...order.filter((c) => count.has(c)), ...[...count.keys()].filter((c) => !order.includes(c)).sort()]
-    return names.map((name) => ({ name, count: count.get(name)!, icon: CATEGORY_ICON[name] ?? Clapperboard }))
-  }, [videos])
+    for (const v of videos) for (const c of v.categories) count.set(c, (count.get(c) ?? 0) + 1)
+    const defined = (settings.videoCategories ?? []).filter((c) => count.has(c.name))
+    const list = defined.map((c) => ({ name: c.name, count: count.get(c.name)!, icon: materialGlyph(c.icon) }))
+    // Names not in Settings — demo videos (local testing) and "Uncategorised" (always last).
+    const extra = [...count.keys()]
+      .filter((n) => !defined.some((c) => c.name === n))
+      .sort((a, b) => Number(a === UNCATEGORISED) - Number(b === UNCATEGORISED) || a.localeCompare(b))
+    return [...list, ...extra.map((name) => ({ name, count: count.get(name)!, icon: materialGlyph(name === UNCATEGORISED ? 'category' : 'movie') }))]
+  }, [videos, settings.videoCategories])
 
   const q = query.trim().toLowerCase()
+  const win = timeRange ? timeWindow(timeRange, span) : null
   const filtered = useMemo(
     () =>
       videos.filter(
         (v) =>
-          (!category || v.category === category) &&
-          (!q || [v.title, v.taskName, v.campaign, v.squad, v.category, ...v.people].some((s) => s.toLowerCase().includes(q))),
+          (!category || v.categories.includes(category)) &&
+          (!win || inWindow(v, win)) &&
+          (!q || [v.title, v.taskName, v.campaign, v.squad, ...v.categories, ...v.people].some((s) => s.toLowerCase().includes(q))),
       ),
-    [videos, category, q],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [videos, category, q, win?.[0], win?.[1]],
   )
-  const gridMode = Boolean(category || q)
-  const goHome = () => {
+  const timeCounts = useMemo(
+    () => Object.fromEntries(TIME_OPTIONS.map((o) => [o.key, videos.filter((v) => inWindow(v, timeWindow(o.key, span))).length])) as Record<TimeKey, number>,
+    [videos, span],
+  )
+  // What the page is narrowed to — shown as the search chip and the grid title.
+  const activeLabel =
+    category ??
+    (timeRange
+      ? timeRange === 'custom'
+        ? `${formatDate(timeWindow('custom', span)[0])} – ${formatDate(timeWindow('custom', span)[1])}`
+        : TIME_OPTIONS.find((o) => o.key === timeRange)!.label
+      : null)
+  const clearFilter = () => {
     setCategory(null)
+    setTimeRange(null)
+  }
+  const switchMode = (m: 'category' | 'time') => {
+    setFilterMode(m)
+    writeLocal(MODE_KEY, m)
+    clearFilter()
+  }
+  const gridMode = Boolean(category || timeRange || q)
+  useEffect(() => {
+    if (inSettings && (category || timeRange || query.trim())) navigate('/videos')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [category, timeRange, query])
+  const goHome = () => {
+    if (inSettings) navigate('/videos')
+    clearFilter()
     setQuery('')
   }
   // Esc in a category or a search → back to everything. (With a video open, Esc closes the
   // video instead — the detail view handles it first and marks the key as used.)
   useEffect(() => {
     if (!gridMode || open) return
+    // (A pop-up over the page — a task's details — takes Esc first.)
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return
+      if (e.key !== 'Escape' || e.defaultPrevented || isModalOpen()) return
       e.preventDefault()
       setCategory(null)
+      setTimeRange(null)
       setQuery('')
       searchRef.current?.blur()
     }
@@ -219,16 +312,22 @@ export function VideosHubPage() {
   }, [gridMode, open])
 
   return (
+    <OpenTaskContext.Provider value={setTaskId}>
     <div className="hub flex h-screen gap-4 overflow-hidden bg-surface p-3 text-ink sm:gap-5 sm:p-5">
       {/* ── Sidebar card: brand · Home · categories · recently watched ── */}
       {/* Floating: no panel behind it — items sit on the page, the active one a red pill. */}
       {/* A click on its empty space collapses / expands it too (links and buttons keep their own). */}
       <aside
+        onMouseMove={wakeEdge}
+        onMouseLeave={() => {
+          window.clearTimeout(edgeTimer.current)
+          setEdgeAwake(false)
+        }}
         onClick={(e) => {
-          if ((e.target as HTMLElement).closest('a, button, input')) return
+          if ((e.target as HTMLElement).closest('a, button, input, label')) return
           toggleMenu()
         }}
-        className={cx('group/side relative hidden shrink-0 cursor-pointer flex-col py-4 transition-[width] duration-300 md:flex', menuOpen ? 'w-[18.5rem] pl-1 pr-4' : 'w-[68px] px-1')}
+        className={cx('group/side relative hidden shrink-0 cursor-pointer flex-col py-4 transition-[width] duration-300 md:flex', menuOpen ? 'w-[19.25rem] pl-4 pr-4' : 'w-[68px] px-1')}
       >
         <Link to="/" title={menuOpen ? 'GCMC Dashboard' : undefined} {...railTip('GCMC Dashboard')} className={cx('flex items-center gap-3 transition hover:opacity-80', menuOpen ? 'px-2' : 'justify-center')}>
           {menuOpen ? (
@@ -241,18 +340,91 @@ export function VideosHubPage() {
             <img src="/RMIT_pixel.svg" alt="RMIT" className="h-7 w-7 shrink-0" />
           )}
           {menuOpen && (
-            <span className="min-w-0 leading-tight">
-              <span className="block text-[15px] font-black tracking-tight">GCMC</span>
-              <span className="block text-[13px] font-bold text-rmit-red">Videos Hub</span>
-            </span>
+            <>
+              <BrandDivider />
+              <HubWordmark variant={brandVariant} />
+            </>
           )}
         </Link>
 
         <nav className="hub-scroll mt-10 flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
-          {/* One list: "All" (everything — what Home was) first, then each category. */}
-          {menuOpen && <SideHeading first>Categories</SideHeading>}
-          <SideItem icon={LayoutGrid} label="All" count={videos.length} active={!category && !q} collapsed={!menuOpen} onClick={goHome} hover={railTip(`All · ${videos.length}`)} />
-          {categories.map((c) => (
+          {/* Browse by: Category | Time (upload date). Collapsed, one button flips it. */}
+          {menuOpen ? (
+            <div role="tablist" aria-label="Browse by" className="mx-3 mb-3 inline-flex w-fit items-center gap-0.5">
+              {(['category', 'time'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="tab"
+                  aria-selected={filterMode === m}
+                  onClick={() => switchMode(m)}
+                  className={cx(
+                    'inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-semibold transition',
+                    // Flat: no frame or shadow — the active one is just a soft fill.
+                    filterMode === m ? 'bg-subtle text-ink' : 'text-faint hover:text-ink',
+                  )}
+                >
+                  {m === 'category' ? <Tags className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
+                  {m === 'category' ? 'Category' : 'Time'}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <SideItem
+              icon={filterMode === 'category' ? Clock : Tags}
+              label={filterMode === 'category' ? 'Browse by time' : 'Browse by category'}
+              active={false}
+              collapsed
+              onClick={() => switchMode(filterMode === 'category' ? 'time' : 'category')}
+              hover={railTip(filterMode === 'category' ? 'Browse by time' : 'Browse by category')}
+            />
+          )}
+          {/* One list: "All" first, then each category — or each time span. */}
+          <SideItem
+            icon={LayoutGrid}
+            label={filterMode === 'time' ? 'All time' : 'All'}
+            count={videos.length}
+            active={!inSettings && !category && !timeRange && !q}
+            collapsed={!menuOpen}
+            onClick={goHome}
+            hover={railTip(`${filterMode === 'time' ? 'All time' : 'All'} · ${videos.length}`)}
+          />
+          {filterMode === 'time' &&
+            TIME_OPTIONS.map((o) => (
+              <div key={o.key} className="flex flex-col">
+                <SideItem
+                  icon={o.icon}
+                  label={o.label}
+                  count={timeCounts[o.key]}
+                  active={timeRange === o.key}
+                  collapsed={!menuOpen}
+                  onClick={() => {
+                    setTimeRange(timeRange === o.key ? null : o.key)
+                    // The custom dates need the full menu.
+                    if (o.key === 'custom' && !menuOpen && timeRange !== 'custom') toggleMenu()
+                  }}
+                  hover={railTip(`${o.label} · ${timeCounts[o.key]}`)}
+                />
+                {o.key === 'custom' && timeRange === 'custom' && menuOpen && (
+                  <div className="mx-2 mt-2 grid grid-cols-2 gap-2">
+                    {(['from', 'to'] as const).map((k) => (
+                      <label key={k} className="block cursor-default text-[11px] font-semibold uppercase tracking-wide text-faint">
+                        {k === 'from' ? 'From' : 'To'}
+                        <input
+                          type="date"
+                          value={span[k]}
+                          max={k === 'from' ? span.to : isoDay(new Date())}
+                          min={k === 'to' ? span.from : undefined}
+                          onChange={(e) => e.target.value && setSpan((sp) => ({ ...sp, [k]: e.target.value }))}
+                          className="mt-1 w-full rounded-xl border border-line bg-card px-2.5 py-2 text-xs font-medium normal-case tracking-normal text-ink outline-none [color-scheme:light] focus:border-faint dark:[color-scheme:dark]"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          {filterMode === 'category' && categories.map((c) => (
             <SideItem
               key={c.name}
               icon={c.icon}
@@ -285,6 +457,22 @@ export function VideosHubPage() {
         </nav>
 
         <div className="mt-6 flex flex-col gap-1.5 pt-2">
+          {canEdit && (
+            <Link
+              to="/videos/settings"
+              title={menuOpen ? 'Add videos and see every video in the hub' : undefined}
+              {...railTip('Settings')}
+              aria-current={inSettings ? 'page' : undefined}
+              className={cx(
+                'flex items-center gap-3.5 rounded-2xl px-4 py-2.5 text-[15px] transition',
+                inSettings ? 'bg-subtle font-semibold text-ink' : 'font-medium text-muted hover:text-ink',
+                !menuOpen && 'justify-center',
+              )}
+            >
+              <Settings className="h-4 w-4 shrink-0" />
+              {menuOpen && 'Settings'}
+            </Link>
+          )}
           <button
             type="button"
             onClick={toggleTheme}
@@ -315,18 +503,27 @@ export function VideosHubPage() {
           onClick={toggleMenu}
           title={menuOpen ? 'Hide menu' : 'Show menu'}
           aria-label={menuOpen ? 'Hide menu' : 'Show menu'}
-          className="peer absolute -right-3 top-1/2 z-20 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full border-2 border-line bg-surface text-faint opacity-0 transition hover:border-faint hover:text-ink focus-visible:opacity-100 group-hover/side:opacity-100"
+          className={cx(
+            'peer absolute -right-3 top-1/2 z-20 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-surface text-faint transition duration-300 hover:border-faint hover:text-ink hover:opacity-100 focus-visible:opacity-100',
+            edgeAwake ? 'opacity-100' : 'opacity-0',
+          )}
         >
           {menuOpen ? <ChevronLeft className="h-3.5 w-3.5" strokeWidth={2.5} /> : <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.5} />}
         </button>
         <span
           aria-hidden
-          className="pointer-events-none absolute -right-px bottom-4 top-4 w-0.5 rounded-full bg-line opacity-0 transition peer-focus-visible:opacity-100 group-hover/side:opacity-100"
+          className={cx(
+            'pointer-events-none absolute bottom-4 right-0 top-4 w-px bg-line transition duration-300 peer-hover:opacity-100 peer-focus-visible:opacity-100',
+            edgeAwake ? 'opacity-100' : 'opacity-0',
+          )}
         />
       </aside>
 
       {/* ── Content ── */}
       <main className="hub-scroll min-w-0 flex-1 overflow-y-auto rounded-3xl">
+        {inSettings && canEdit ? (
+          <HubSettings videos={videos} onOpenVideo={openVideo} onOpenTask={setTaskId} />
+        ) : (
         <div className="mx-auto max-w-[104rem] pb-24 md:pb-10">
           {/* Top bar: brand (small screens) · search. (Theme sits in the sidebar / phone dock.) */}
           <div className="flex items-center gap-3">
@@ -334,20 +531,45 @@ export function VideosHubPage() {
               <img src="/RMIT_full.svg" alt="RMIT" className="h-7 w-auto dark:hidden" />
               <img src="/RMIT_red.svg" alt="RMIT" className="hidden h-7 w-auto dark:block" />
             </Link>
-            <label className="relative min-w-0 flex-1 sm:max-w-md">
-              <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+            {/* The box (outline, shadow) is the label; inside: icon · the category being
+                searched, as a removable chip · the field · clear. Removing the chip (×, or
+                Backspace in an empty field) searches every category. */}
+            <label className="group/search flex h-11 min-w-0 flex-1 cursor-text items-center gap-2 rounded-full border border-navy-100 bg-card pl-4 pr-3 shadow-sm transition hover:border-navy-200 focus-within:border-navy-300 dark:border-white/15 dark:hover:border-white/25 dark:focus-within:border-white/40 sm:max-w-md">
+              <Search className="pointer-events-none h-4 w-4 shrink-0 text-muted" />
+              {activeLabel && (
+                <span className="inline-flex max-w-[45%] shrink-0 items-center gap-1 rounded-full bg-rmit-red/10 py-0.5 pl-2.5 pr-1 text-xs font-semibold text-rmit-red dark:bg-rmit-red/25 dark:text-red-200">
+                  <span className="truncate">{activeLabel}</span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      clearFilter()
+                      searchRef.current?.focus()
+                    }}
+                    title="Search all videos"
+                    aria-label={`Remove ${activeLabel} — search all videos`}
+                    className="rounded-full p-0.5 transition hover:bg-rmit-red/15"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              )}
               <input
                 ref={searchRef}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search videos, campaigns, people…"
-                aria-label="Search videos"
-                // A firm outline + soft shadow so it reads against the near-white page; the
-                // outline darkens on hover / focus.
-                className="h-11 w-full rounded-full border border-navy-100 bg-card pl-11 pr-9 text-sm text-ink shadow-sm outline-none transition placeholder:text-muted hover:border-navy-200 focus:border-navy-300 dark:border-white/15 dark:hover:border-white/25 dark:focus:border-white/40"
+                onKeyDown={(e) => {
+                  if (e.key === 'Backspace' && !query && activeLabel) {
+                    e.preventDefault()
+                    clearFilter()
+                  }
+                }}
+                placeholder={activeLabel ? `Search in ${activeLabel}…` : 'Search videos, campaigns, people…'}
+                aria-label={activeLabel ? `Search in ${activeLabel}` : 'Search videos'}
+                className="h-full min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted"
               />
               {query && (
-                <button type="button" onClick={() => setQuery('')} title="Clear" className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-0.5 text-faint hover:text-ink">
+                <button type="button" onClick={() => setQuery('')} title="Clear" className="shrink-0 rounded p-0.5 text-faint hover:text-ink">
                   <X className="h-3.5 w-3.5" />
                 </button>
               )}
@@ -380,13 +602,18 @@ export function VideosHubPage() {
               <button type="button" onClick={() => openVideo(cover)} aria-label={`Watch ${cover.title}`} className="absolute inset-0 cursor-pointer" />
 
               {/* Text lets clicks through to the cover; its buttons take their own. */}
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex max-w-xl flex-col justify-end gap-3 p-6 sm:p-9">
-                <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold backdrop-blur">
-                  <Sparkles className="h-3.5 w-3.5 text-amber-300" /> Featured · {cover.category}
+              <div className="pointer-events-none absolute inset-y-0 left-0 flex max-w-2xl flex-col justify-end p-7 sm:p-11">
+                {/* Badge: white Material icons — featured, then the video's category. */}
+                <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-white/15 py-1.5 pl-2.5 pr-3.5 text-xs font-semibold text-white backdrop-blur">
+                  <MIcon name="auto_awesome" size={16} fill />
+                  Featured
+                  <span className="mx-1 h-1 w-1 rounded-full bg-white/60" />
+                  <MIcon name={categoryIcon(cover.category)} size={16} />
+                  {cover.category}
                   {cover.demo && <span className="text-white/55">· Demo</span>}
                 </span>
-                <h2 className="text-3xl font-black uppercase leading-[1.05] tracking-tight drop-shadow-lg sm:text-[2.6rem]">{cover.title}</h2>
-                <p className="flex flex-wrap items-center gap-x-2 text-sm text-white/75">
+                <h2 className="mt-5 line-clamp-3 font-display text-[2.1rem] font-bold leading-[1.12] drop-shadow-lg sm:text-[2.75rem]">{cover.title}</h2>
+                <p className="mt-4 flex flex-wrap items-center gap-x-2.5 text-sm text-white/75">
                   {[formatDate(cover.date), cover.campaign, cover.squad].filter(Boolean).map((b, i) => (
                     <span key={i} className="flex items-center gap-2">
                       {i > 0 && <span className="h-1 w-1 rounded-full bg-white/50" />}
@@ -394,8 +621,8 @@ export function VideosHubPage() {
                     </span>
                   ))}
                 </p>
-                {cover.description && <p className="line-clamp-2 max-w-lg text-sm leading-relaxed text-white/80">{cover.description}</p>}
-                <div className="pointer-events-auto mt-2 flex flex-wrap items-center gap-2.5">
+                {cover.description && <p className="mt-3 line-clamp-2 max-w-lg text-[15px] leading-relaxed text-white/80 [@media(max-height:760px)]:hidden">{cover.description}</p>}
+                <div className="pointer-events-auto mt-7 flex flex-wrap items-center gap-3">
                   <button
                     type="button"
                     onClick={() => openVideo(cover)}
@@ -457,7 +684,7 @@ export function VideosHubPage() {
           ) : gridMode ? (
             <section className="mt-7">
               <h3 className="text-xl font-bold">
-                {category ?? 'Search'}
+                {activeLabel ?? 'Search'}
                 <span className="ml-2 text-sm font-medium text-muted">
                   {filtered.length} video{filtered.length === 1 ? '' : 's'}
                   {q && <> matching “{query.trim()}”</>}
@@ -477,11 +704,12 @@ export function VideosHubPage() {
             <div className="mt-3 space-y-2">
               <Row title="Latest" videos={videos.slice(0, LATEST_COUNT)} onOpen={openVideo} />
               {categories.map((c) => (
-                <Row key={c.name} title={c.name} videos={videos.filter((v) => v.category === c.name).sort(byDate)} onOpen={openVideo} onSeeAll={() => setCategory(c.name)} />
+                <Row key={c.name} title={c.name} videos={videos.filter((v) => v.categories.includes(c.name)).sort(byDate)} onOpen={openVideo} onSeeAll={() => setCategory(c.name)} />
               ))}
             </div>
           )}
         </div>
+        )}
       </main>
 
       {tip && (
@@ -511,7 +739,9 @@ export function VideosHubPage() {
       </nav>
 
       {open && <VideoDetail video={open} all={videos} onSwitch={openVideo} onClose={() => setOpen(null)} />}
+      <HubTaskModal taskId={taskId} onClose={() => setTaskId(null)} />
     </div>
+    </OpenTaskContext.Provider>
   )
 }
 
@@ -530,7 +760,7 @@ function SideItem({
   onClick,
   hover,
 }: {
-  icon: LucideIcon
+  icon: IconLike
   label: string
   count?: number
   active: boolean
@@ -659,7 +889,12 @@ function ArrowBtn({ side, onClick }: { side: 'left' | 'right'; onClick: () => vo
  * shows an "Open FA folder" pill over the bottom of the video — over it, never below, so
  * the card never changes size. Click → details.
  */
+/** The hover pills on a card (FA folder, task). */
+const CARD_PILL =
+  'absolute bottom-2.5 z-10 inline-flex translate-y-1 items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-xs font-semibold text-white opacity-0 backdrop-blur transition duration-200 hover:bg-black/80 focus-visible:translate-y-0 focus-visible:opacity-100 group-hover:translate-y-0 group-hover:opacity-100'
+
 function VideoCard({ v, onOpen, fluid }: { v: HubVideo; onOpen: (v: HubVideo) => void; fluid?: boolean }) {
+  const openTask = useContext(OpenTaskContext)
   const [preview, setPreview] = useState(false)
   const [showing, setShowing] = useState(false)
   const timer = useRef(0)
@@ -693,17 +928,16 @@ function VideoCard({ v, onOpen, fluid }: { v: HubVideo; onOpen: (v: HubVideo) =>
             </span>
           )}
         </button>
+        {/* On hover: the FA folder (left) and the task it came from (right). */}
         {v.faUrl && (
-          <a
-            href={v.faUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={v.faUrl}
-            className="absolute bottom-2.5 left-2.5 z-10 inline-flex translate-y-1 items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-xs font-semibold text-white opacity-0 backdrop-blur transition duration-200 hover:bg-black/80 focus-visible:translate-y-0 focus-visible:opacity-100 group-hover:translate-y-0 group-hover:opacity-100"
-          >
+          <a href={v.faUrl} target="_blank" rel="noopener noreferrer" title={v.faUrl} className={cx(CARD_PILL, 'left-2.5')}>
             <FolderOpen className="h-3.5 w-3.5" /> Open FA folder
-            <span className="font-normal text-white/60">· {linkHost(v.faUrl)}</span>
           </a>
+        )}
+        {v.taskId && (
+          <button type="button" onClick={() => openTask(v.taskId!)} title={`Open task: ${v.taskName}`} className={cx(CARD_PILL, 'right-2.5')}>
+            <ClipboardList className="h-3.5 w-3.5" /> Open task
+          </button>
         )}
       </div>
       <button type="button" onClick={() => onOpen(v)} title={v.title} className="mt-2.5 block w-full px-0.5 text-left">

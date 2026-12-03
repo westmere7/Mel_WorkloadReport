@@ -73,8 +73,8 @@ export function Sidebar({
   const railOnly = (expandedMd: string) => (collapsed ? '' : expandedMd)
   const hideLabel = collapsed ? 'hidden' : 'hidden md:inline'
 
-  // The Videos Hub and Help sit at the BOTTOM of the rail; the rest stay grouped up top.
-  const BOTTOM = ['/videos', '/help']
+  // The Videos Hub, Help and Settings (last) sit at the BOTTOM of the rail; the rest stay grouped up top.
+  const BOTTOM = ['/videos', '/help', '/settings']
   const topNav = nav.filter((item) => !BOTTOM.includes(item.to))
   const bottomNav = nav.filter((item) => BOTTOM.includes(item.to))
 

@@ -34,6 +34,7 @@ import { SquadFilter } from '../components/SquadFilter'
 import { useHeaderSlots } from '../components/Layout'
 import { ImportBackupModal } from '../components/ImportBackupModal'
 import { TaskForm } from '../components/TaskForm'
+import { useNewTask } from '../components/NewTaskModal'
 import { TaskDetails } from '../components/TaskDetails'
 import { TaskStar } from '../components/TaskStar'
 import { ContextMenu, type MenuItem } from '../components/ui/ContextMenu'
@@ -108,6 +109,7 @@ function loadCols(): ColVisibility {
 export function TaskList({ seed, embedded = false }: { seed?: URLSearchParams; embedded?: boolean } = {}) {
   const { tasks, settings, updateTask, deleteTask, toggleStar } = useStore()
   const { canEdit } = useAuth()
+  const { openNewTaskNamed } = useNewTask()
 
   // Long task names are clipped in their column and auto-scroll on row hover.
   const marqueeRef = useNameMarquee<HTMLDivElement>()
@@ -263,6 +265,8 @@ export function TaskList({ seed, embedded = false }: { seed?: URLSearchParams; e
       return String(av ?? '').localeCompare(String(bv ?? '')) * dir
     })
   }, [fnTasks, query, spanMode, activeYear, spanHalf, squads, campaigns, people, sizes, types, assetTypes, dateWin, draftsOnly, starredOnly, sort, addedOrder])
+  // A search that finds nothing can become a new task (Enter in the search, or the empty-state link).
+  const canAddFromSearch = canEdit && !embedded && query.trim().length > 0 && filtered.length === 0
 
   // Roll-up for the current filter set, computed over EVERY filtered row rather
   // than the visible page, so paging never moves these numbers.
@@ -399,7 +403,25 @@ export function TaskList({ seed, embedded = false }: { seed?: URLSearchParams; e
               placeholder="Search code or task name…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                // Nothing found → Enter starts a new task with the search as its name.
+                if (e.key === 'Enter' && canAddFromSearch) {
+                  e.preventDefault()
+                  openNewTaskNamed(query.trim())
+                }
+              }}
+              aria-describedby={canAddFromSearch ? 'search-add-hint' : undefined}
             />
+            {canAddFromSearch && (
+              <span
+                id="search-add-hint"
+                className="pointer-events-none absolute right-11 top-1/2 hidden -translate-y-1/2 items-center gap-1.5 text-xs text-muted sm:flex"
+              >
+                No match — press
+                <kbd className="rounded-md border border-line bg-subtle px-1.5 py-0.5 font-sans text-[11px] font-semibold text-ink">Enter</kbd>
+                to add it as a new task
+              </span>
+            )}
             {query && (
               <button
                 type="button"
@@ -748,7 +770,17 @@ export function TaskList({ seed, embedded = false }: { seed?: URLSearchParams; e
               {filtered.length === 0 && (
                 <tr>
                   <td colSpan={colCount} className="px-3 py-12 text-center text-sm text-muted">
-                    No tasks match your filters.
+                    {canAddFromSearch ? (
+                      <>
+                        No task matches “{query.trim()}”.{' '}
+                        <button type="button" onClick={() => openNewTaskNamed(query.trim())} className="font-semibold text-ink underline underline-offset-2 hover:text-rmit-red">
+                          Add it as a new task
+                        </button>{' '}
+                        <span className="text-faint">(or press Enter in the search)</span>
+                      </>
+                    ) : (
+                      'No tasks match your filters.'
+                    )}
                   </td>
                 </tr>
               )}

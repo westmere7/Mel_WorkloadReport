@@ -1,8 +1,9 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../data/store'
 import { faKey } from './faLinks'
+import { tidyVideoTitle, youtubeTitle } from './links'
 import { DEMO_VIDEOS } from '../data/demoVideos'
-import type { Task } from '../types'
+import type { StandaloneVideo, Task, VideoCategory, VideoHubPrefs } from '../types'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The Videos Hub's catalogue. Real entries come from tasks: every YouTube video on
@@ -11,63 +12,175 @@ import type { Task } from '../types'
 // Until the team's own videos are in, DEMO videos (data/demoVideos.ts) fill it out.
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Show the demo catalogue alongside real videos. Turn off once real videos are in. */
-export const SHOW_DEMO_VIDEOS = true
+/** Show the demo catalogue alongside real videos. Off: the demo videos now live on
+ *  real tasks (distributed v0.17); kept for local testing without data. */
+export const SHOW_DEMO_VIDEOS = false
 
 export interface HubVideo {
   /** Unique within the catalogue. */
   key: string
   videoId: string
   title: string
+  /** Category NAMES (Settings → Videos Hub order), resolved from the video's ids. */
+  categories: string[]
+  /** The first category — the one shown on labels. */
   category: string
   description?: string
   taskId?: string
   taskName: string
   campaign: string
   squad: string
-  /** ISO date the video belongs to (the task's end, else start). */
+  /** Upload date (ISO) — when the video was added, else the task's end / start. */
   date: string | null
   people: string[]
   /** Final-artwork link (SharePoint…) — '' when none yet. */
   faUrl: string
   /** Demo content (not from a task). */
   demo?: boolean
+  /** Added straight to the hub (settings.hubVideos) — its id there. */
+  standaloneId?: string
 }
 
-/** Category for a task's own videos until the team sets categories. */
-export const TASK_VIDEO_CATEGORY = 'Team videos'
+/** Where videos saved before categories existed (or whose categories were all removed) go. */
+export const UNCATEGORISED = 'Uncategorised'
 
-export function videosFromTasks(tasks: Task[]): HubVideo[] {
+/**
+ * A video's hub title. 'youtube' (default): its YouTube title — stored when the video was
+ * added, else looked up (`ytTitles`) — falling back to the asset name. 'asset': the asset
+ * line's name (a line with several videos uses each video's own title).
+ */
+function hubTitle(
+  v: { videoId: string; title?: string },
+  line: { name: string; videos: unknown[] },
+  taskName: string,
+  source: VideoHubPrefs['titleSource'],
+  ytTitles: Record<string, string>,
+): string {
+  const yt = v.title ? tidyVideoTitle(v.title) : ytTitles[v.videoId]
+  const asset = line.name.trim()
+  if (source === 'asset') return line.videos.length > 1 && yt ? yt : asset || yt || taskName
+  return yt || asset || taskName
+}
+
+export function videosFromTasks(
+  tasks: Task[],
+  cats: VideoCategory[],
+  source: VideoHubPrefs['titleSource'] = 'youtube',
+  ytTitles: Record<string, string> = {},
+): HubVideo[] {
   const out: HubVideo[] = []
   for (const t of tasks) {
     if (t.draft) continue
     for (const line of t.links?.lines ?? [])
       for (const v of line.videos)
-        if (v.provider === 'youtube')
+        if (v.provider === 'youtube') {
+          const ids = v.categories ?? []
+          const names = cats.filter((c) => ids.includes(c.id)).map((c) => c.name)
+          if (!names.length) names.push(UNCATEGORISED)
           out.push({
             key: `${t.id}:${line.id}:${v.id}`,
             videoId: v.videoId,
-            title: line.videos.length > 1 && v.title ? v.title : line.name || v.title || t.name,
-            category: TASK_VIDEO_CATEGORY,
-            description: t.note || undefined,
+            title: hubTitle(v, line, t.name, source, ytTitles),
+            categories: names,
+            category: names[0],
+            description: v.description || t.note || undefined,
             taskId: t.id,
             taskName: t.name,
             campaign: t.campaign,
             squad: t.squad,
-            date: t.endDate ?? t.startDate ?? t.updatedAt.slice(0, 10),
+            date: v.addedAt ?? t.endDate ?? t.startDate ?? t.updatedAt.slice(0, 10),
             people: t.people,
             faUrl: line.faUrl,
           })
+        }
   }
   return out
+}
+
+/** Videos added straight to the hub (not on a task). */
+export function videosFromHub(list: StandaloneVideo[], cats: VideoCategory[]): HubVideo[] {
+  return list.map((v) => {
+    const names = cats.filter((c) => v.categories.includes(c.id)).map((c) => c.name)
+    if (!names.length) names.push(UNCATEGORISED)
+    return {
+      key: `hub:${v.id}`,
+      videoId: v.videoId,
+      title: v.title || 'Untitled video',
+      categories: names,
+      category: names[0],
+      description: v.description,
+      taskName: '',
+      campaign: '',
+      squad: '',
+      date: v.addedAt,
+      people: [],
+      faUrl: v.faUrl,
+      standaloneId: v.id,
+    }
+  })
 }
 
 /** Newest first. */
 export const byDate = (a: HubVideo, b: HubVideo) => (b.date ?? '').localeCompare(a.date ?? '')
 
 export function useHubVideos(): HubVideo[] {
-  const { tasks } = useStore()
-  return useMemo(() => [...videosFromTasks(tasks), ...(SHOW_DEMO_VIDEOS ? DEMO_VIDEOS : [])].sort(byDate), [tasks])
+  const { tasks, settings } = useStore()
+  const cats = settings.videoCategories
+  const source = settings.videoHub?.titleSource ?? 'youtube'
+  const ytTitles = useYoutubeTitles(tasks, source === 'youtube')
+  return useMemo(
+    () =>
+      [...videosFromTasks(tasks, cats, source, ytTitles), ...videosFromHub(settings.hubVideos ?? [], cats), ...(SHOW_DEMO_VIDEOS ? DEMO_VIDEOS : [])].sort(byDate),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tasks, cats, source, ytTitles, settings.hubVideos],
+  )
+}
+
+const YT_TITLES_KEY = 'mwr.hub.ytTitles'
+
+/** YouTube titles for videos saved without one (added before titles were kept), looked
+ *  up once and remembered in this browser — the hub is read-only, so it never writes them back. */
+function useYoutubeTitles(tasks: Task[], enabled: boolean): Record<string, string> {
+  const [titles, setTitles] = useState<Record<string, string>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(YT_TITLES_KEY) ?? '{}') as Record<string, string>
+    } catch {
+      return {}
+    }
+  })
+  const missing = useMemo(() => {
+    if (!enabled) return []
+    const ids = new Set<string>()
+    for (const t of tasks)
+      if (!t.draft)
+        for (const l of t.links?.lines ?? [])
+          for (const v of l.videos) if (v.provider === 'youtube' && !v.title && !titles[v.videoId]) ids.add(v.videoId)
+    return [...ids]
+  }, [tasks, enabled, titles])
+  const key = missing.join(',')
+  useEffect(() => {
+    if (!missing.length) return
+    let live = true
+    void Promise.all(missing.map(async (id) => [id, await youtubeTitle(id)] as const)).then((found) => {
+      if (!live) return
+      const add = Object.fromEntries(found.filter((f): f is readonly [string, string] => !!f[1]))
+      if (!Object.keys(add).length) return
+      setTitles((prev) => {
+        const next = { ...prev, ...add }
+        try {
+          localStorage.setItem(YT_TITLES_KEY, JSON.stringify(next))
+        } catch {
+          /* storage unavailable — fine, they're fetched again next visit */
+        }
+        return next
+      })
+    })
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  return titles
 }
 
 /** Other videos sharing this video's FA link (same folder), in the catalogue. */

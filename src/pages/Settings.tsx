@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, Archive, ArrowRightLeft, CalendarDays, Check, ChevronDown, Download, ExternalLink, Loader2, Lock, Pencil, Plus, RotateCcw, Settings2, Tag, Timer, Trash2, Users, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AlertTriangle, Archive, ArrowRightLeft, CalendarDays, Check, Clapperboard, LayoutDashboard, ChevronDown, Download, ExternalLink, Loader2, Lock, Pencil, Plus, RotateCcw, Settings2, Tag, Timer, Trash2, Users, X } from 'lucide-react'
 import { Card, CardHeader } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
 import { Modal } from '../components/ui/Modal'
@@ -30,6 +30,8 @@ import {
 import { ChartGroupsModal } from '../components/ChartGroupsModal'
 import { AssetRatesModal } from '../components/AssetRatesModal'
 import { useScrollFade } from '../lib/useScrollFade'
+import { useHeaderSlots } from '../components/Layout'
+import { VideoCategoriesEditor } from '../components/VideoCategoriesEditor'
 import type { LucideIcon } from 'lucide-react'
 import type { AppSettings, FunctionConfig, HolidayScope, Size } from '../types'
 
@@ -67,8 +69,39 @@ export function SettingsPage() {
     return tasks.filter((t) => t.people.includes(value)).length
   }
 
+  const [tab, setTab] = useSettingsTab()
+
+  // The build's version + what's new sit in the page header, the same on every tab.
+  const setHeaderSlots = useHeaderSlots()
+  useEffect(() => {
+    setHeaderSlots({ right: <VersionBadge /> })
+    return () => setHeaderSlots({})
+  }, [setHeaderSlots])
+
   return (
     <div className="space-y-5">
+      {/* Settings by area — one tab each (the choice is remembered; deep links pick their tab). */}
+      <div role="tablist" aria-label="Settings area" className="inline-flex items-center gap-0.5 rounded-xl bg-card p-1 shadow-soft">
+        {SETTINGS_TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            onClick={() => setTab(t.key)}
+            className={cx(
+              'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition',
+              tab === t.key ? 'bg-rmit-navy text-white dark:bg-navy-300' : 'text-muted hover:text-ink',
+            )}
+          >
+            <t.icon className="h-4 w-4" />
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'dashboard' && (
+      <>
       {/* Groups — collapsible section holding every editable reference list */}
       <CollapsibleSection
         title="Groups"
@@ -146,14 +179,16 @@ export function SettingsPage() {
       {/* Dashboard display preferences (collapsible) — includes chart groups,
           deep-linked from the dashboard panels' gear icons (#chart-groups). */}
       <DashboardPrefsCard />
-      <HolidaysCard />
 
       {/* monday.com boards (lookup builds only) + year snapshots — collapsed by default */}
       {isMondayLookupEnabled() && <MondayBoardsCard />}
       <SnapshotsCard />
+      </>
+      )}
 
-      {/* Version & changelog */}
-      <VersionCard />
+      {tab === 'calendar' && <HolidaysCard />}
+      {tab === 'videos' && <VideosHubSection />}
+
     </div>
   )
 }
@@ -299,8 +334,10 @@ function MondayBoardsCard() {
  * App version, with the latest release notes tucked behind a collapsed-by-default
  * "What's new" toggle. Data in src/lib/changelog.ts.
  */
-function VersionCard() {
+/** Header pill: this build's version; click for the latest release notes. */
+function VersionBadge() {
   const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
   const latest = CHANGELOG[0]
   const KIND: Record<ChangeKind, { label: string; cls: string }> = {
     new: { label: 'New', cls: 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300' },
@@ -310,41 +347,51 @@ function VersionCard() {
   const fmtDate = (iso?: string) =>
     iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : null
 
+  useEffect(() => {
+    if (!open) return
+    const down = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false)
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('mousedown', down)
+    document.addEventListener('keydown', key)
+    return () => {
+      document.removeEventListener('mousedown', down)
+      document.removeEventListener('keydown', key)
+    }
+  }, [open])
+
   return (
-    <Card>
-      <CardHeader title="Version" subtitle="This build of the GCMC Dashboard." />
-      <div className="flex items-center gap-3">
-        <span className="text-2xl font-bold text-ink">v{APP_VERSION}</span>
-        <span className="rounded-full bg-subtle px-2 py-0.5 text-[11px] font-semibold text-muted">Current</span>
-        {latest && (
-          <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            aria-expanded={open}
-            className="ml-auto inline-flex items-center gap-1 text-sm font-medium text-muted transition hover:text-ink"
-          >
-            What’s new
-            <ChevronDown className={cx('h-4 w-4 transition-transform', open && 'rotate-180')} />
-          </button>
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        onClick={() => latest && setOpen((v) => !v)}
+        aria-expanded={latest ? open : undefined}
+        title={latest ? 'What’s new in this version' : 'This build of the GCMC Dashboard'}
+        className={cx(
+          'flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold transition',
+          open ? 'bg-subtle text-ink' : 'text-muted hover:text-ink',
         )}
-      </div>
+      >
+        <span className="tabular-nums">v{APP_VERSION}</span>
+        {latest && (
+          <>
+            <span className="text-faint">·</span>
+            What’s new
+            <ChevronDown className={cx('h-3.5 w-3.5 transition-transform', open && 'rotate-180')} />
+          </>
+        )}
+      </button>
 
       {open && latest && (
-        <div className="mt-4 border-t border-line pt-4">
+        <div className="absolute right-0 top-full z-50 mt-2 w-[min(26rem,calc(100vw-2rem))] rounded-2xl border border-line bg-card p-4 shadow-lg">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="font-semibold text-ink">v{latest.version}</span>
             {latest.title && <span className="text-sm text-muted">· {latest.title}</span>}
             {fmtDate(latest.date) && <span className="ml-auto text-xs text-faint">{fmtDate(latest.date)}</span>}
           </div>
-          <ul className="mt-2 space-y-1.5">
+          <ul className="mt-2 max-h-[60vh] space-y-1.5 overflow-y-auto">
             {latest.notes.map((n, i) => (
               <li key={i} className="flex items-start gap-2 text-sm text-muted">
-                <span
-                  className={cx(
-                    'mt-[3px] shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide',
-                    KIND[n.kind].cls,
-                  )}
-                >
+                <span className={cx('mt-[3px] shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide', KIND[n.kind].cls)}>
                   {KIND[n.kind].label}
                 </span>
                 <span className="leading-relaxed">{n.text}</span>
@@ -353,7 +400,7 @@ function VersionCard() {
           </ul>
         </div>
       )}
-    </Card>
+    </div>
   )
 }
 
@@ -877,6 +924,104 @@ const SCOPE_LABEL: Record<HolidayScope, string> = { all: 'Whole team', melbourne
  * shutdown — layered over the built-in public holidays on the Calendar page. Any
  * day or run of days, for the whole team or one location.
  */
+type SettingsTab = 'dashboard' | 'calendar' | 'videos'
+const SETTINGS_TABS: { key: SettingsTab; label: string; icon: LucideIcon }[] = [
+  { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { key: 'calendar', label: 'Calendar', icon: CalendarDays },
+  { key: 'videos', label: 'Videos Hub', icon: Clapperboard },
+]
+const SETTINGS_TAB_KEY = 'mwr.settings.tab'
+/** Which tab a deep link (#hash) belongs to. */
+const HASH_TAB: Record<string, SettingsTab> = { '#videos-hub': 'videos', '#holidays': 'calendar', '#chart-groups': 'dashboard' }
+
+/** The open Settings tab: a deep link's tab, else the last one used (per browser). */
+function useSettingsTab(): [SettingsTab, (t: SettingsTab) => void] {
+  const [tab, set] = useState<SettingsTab>(() => {
+    const fromHash = HASH_TAB[window.location.hash]
+    if (fromHash) return fromHash
+    try {
+      const saved = localStorage.getItem(SETTINGS_TAB_KEY)
+      if (saved && SETTINGS_TABS.some((t) => t.key === saved)) return saved as SettingsTab
+    } catch {
+      /* ignore */
+    }
+    return 'dashboard'
+  })
+  // A deep link followed while Settings is already open switches tab too.
+  useEffect(() => {
+    const onHash = () => {
+      const t = HASH_TAB[window.location.hash]
+      if (t) set(t)
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+  const setTab = (t: SettingsTab) => {
+    set(t)
+    try {
+      localStorage.setItem(SETTINGS_TAB_KEY, t)
+    } catch {
+      /* ignore */
+    }
+  }
+  return [tab, setTab]
+}
+
+/** Settings → Videos Hub: the hub's categories (more hub settings can live here later). */
+function VideosHubSection() {
+  const { settings, saveSettings } = useStore()
+  const titleSource = settings.videoHub?.titleSource ?? 'youtube'
+  const setTitleSource = (t: 'youtube' | 'asset') =>
+    t !== titleSource && void saveSettings({ ...settings, videoHub: { ...settings.videoHub, titleSource: t } })
+  return (
+    <CollapsibleSection
+      title="Videos Hub"
+      subtitle="How the GCMC Videos Hub names its videos, and the categories it files them under."
+      storageKey="mwr.settings.videosHubOpen"
+      initialOpenHash="#videos-hub"
+      icon={Clapperboard}
+    >
+      <div className="space-y-5">
+        <PrefRow
+          title="Video titles"
+          description="YouTube title: the name the video has on YouTube. Asset name: the name of the task's asset line the video is on."
+        >
+          <div role="radiogroup" aria-label="Video titles" className="inline-flex items-center gap-0.5 rounded-lg bg-card p-1 shadow-soft">
+            {(
+              [
+                ['youtube', 'YouTube title'],
+                ['asset', 'Asset name'],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={titleSource === k}
+                onClick={() => setTitleSource(k)}
+                className={cx(
+                  'rounded-md px-3 py-1 text-sm font-semibold transition',
+                  titleSource === k ? 'bg-rmit-navy text-white dark:bg-navy-300' : 'text-muted hover:text-ink',
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </PrefRow>
+        <div>
+          <h4 className="text-sm font-bold text-ink">Categories</h4>
+          <p className="mb-3 text-xs text-muted">
+            In sidebar order. Each video picks one or more when it's added to a task's asset line (new ones can be made there too). Renaming
+            updates every video.
+          </p>
+          <VideoCategoriesEditor />
+        </div>
+      </div>
+    </CollapsibleSection>
+  )
+}
+
 function HolidaysCard() {
   const { settings, saveSettings } = useStore()
   const list = settings.customHolidays ?? []
@@ -924,7 +1069,7 @@ function HolidaysCard() {
       title="Holidays & closures"
       subtitle="Days the team is away, shown on the Calendar with the built-in Melbourne and Vietnam public holidays and RMIT's Christmas closure."
       storageKey="mwr.settings.holidaysOpen"
-      defaultOpen={false}
+      initialOpenHash="#holidays"
     >
       <div className="space-y-4">
         <div className="grid gap-2 sm:grid-cols-[minmax(0,1.6fr)_repeat(2,minmax(0,1fr))_minmax(0,1fr)_auto]">

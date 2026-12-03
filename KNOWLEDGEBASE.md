@@ -1591,3 +1591,48 @@ The dashboard's **Asset mix** and **Work type mix** donuts were replaced by ONE 
     these — checked at 1280–5120 px), so the large render costs no bandwidth. The full view
     (`VideoDetail`) uses YouTube's NORMAL player with controls, per the user.
   - Videos stream from YouTube; Vercel only serves the app bundle.
+
+## 32. Video categories, real hub data, hub Settings ⚠️ v0.17.0
+
+**Categories.** `settings.video_categories` jsonb — ordered `[{ id, name, icon }]`
+(migration `20261204000000_video_categories.sql`, seeded with 7). Videos store category
+**ids** (`ShowcaseVideo.categories`), so renaming in Settings never touches tasks; a
+category in use can't be removed (`useCategoryUsage` counts task videos + hub videos).
+Icons are **Material Symbols Rounded** from Google Fonts, subset to `MATERIAL_ICONS`
+(`lib/materialIcons.ts`, injected once by `ensureMaterialIcons`); `MIcon` renders one and
+falls back to `movie` for unknown names so ligature text never shows. Picker:
+`components/ui/IconPicker.tsx`. Editor: `components/VideoCategoriesEditor.tsx`
+(Settings → Videos Hub tab). Video category control: `VideoCategoryPicker`
+(`components/VideoCategoryChips.tsx`) — one button + checklist, with "New category" that
+saves straight back to Settings. Required: `lineProblems` flags a video without one;
+`linesSignature` includes categories (else edits wouldn't save).
+
+**Titles.** `settings.video_hub` jsonb `{ titleSource: 'youtube' | 'asset' }` (migration
+`20261204010000`). `verifyVideo` now returns the YouTube title (public oEmbed, CORS-OK);
+`makeVideo` stores it plus `addedAt` (the hub's upload date). Videos saved before that are
+looked up by the hub and cached per browser (`mwr.hub.ytTitles`) — the hub never writes.
+
+**Real data.** The 47 demo videos were written onto 47 random live video-type tasks as
+one asset line each (links column ONLY — checksum of every other column unchanged);
+`SHOW_DEMO_VIDEOS = false`. The demo showreel line was later removed (the team's own
+"GCMC Showreel" task holds it).
+
+**Hub Settings** — `/videos/settings` (route `/videos/*`; signed-in only, else redirected).
+Videos not on any task live in `settings.hub_videos` jsonb (`StandaloneVideo[]`, migration
+`20261204020000`, YouTube only), shown via `videosFromHub`. Page: `components/hub/HubSettings.tsx`
+(add form + overview table of every hub video; edit/remove for "Added here" rows only).
+
+**Tasks from the hub.** `components/hub/HubTaskModal.tsx` — details for everyone;
+signed in: Edit task / Edit assets (`TaskDetails.onEditAssets`, `TaskForm initialPanel`).
+Opened from a card's "Open task" pill, the video view's Task row and the Settings table.
+
+**Video view** (`VideoDetail`): hub lockup on top, Museo title, a label/value facts list
+(incl. YouTube), FA card with copy-link. The panel has `lg:[contain:size]` so it never
+sets the dialog's height — long lists scroll inside. Esc closes a pop-up over it first
+(`isModalOpen`).
+
+**Other.** Settings page is tabbed (Dashboard / Calendar / Videos Hub, remembered,
+`#videos-hub` / `#holidays` deep links) with the version in the header via `useHeaderSlots`.
+Task List: no-match search + Enter → New task named after the search
+(`useNewTask().openNewTaskNamed`). Hub logo type options are still being chosen:
+`components/hub/HubBrand.tsx` previews them with `?brand=a…e` (temporary).

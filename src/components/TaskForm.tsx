@@ -64,6 +64,8 @@ interface TaskFormProps {
   starred?: boolean
   /** Open straight on the Assets panel (the task list's right-click "Assets"). */
   initialPanel?: 'assets'
+  /** New-task flow: start with this name (a Task List search that found nothing). */
+  initialName?: string
 }
 
 function sumBreakdown(b: AssetBreakdown): number {
@@ -1198,7 +1200,7 @@ function Section({
   )
 }
 
-export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, onOpenExisting, starred: starredProp, initialPanel }: TaskFormProps) {
+export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, onOpenExisting, starred: starredProp, initialPanel, initialName }: TaskFormProps) {
   const { settings, tasks, supportsImages, uploadImage, deleteImage, saveSettings, updateTask } = useStore()
   // What this form compares against: the task as opened, or as last saved from the
   // Assets panel (which commits on its own — see saveAssets).
@@ -1219,7 +1221,7 @@ export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, o
   const [squadTouched, setSquadTouched] = useState(Boolean(initial))
   const [campaignTouched, setCampaignTouched] = useState(Boolean(initial))
   const [code, setCode] = useState(initial?.code ?? '')
-  const [name, setName] = useState(initial?.name ?? '')
+  const [name, setName] = useState(initial?.name ?? initialName ?? '')
   const [people, setPeople] = useState<string[]>(initial?.people ?? [])
   const [mondayUrl, setMondayUrl] = useState<string>(initial?.mondayUrl ?? '')
   // Starred value written on save. New tasks: the controlled `starredProp` from

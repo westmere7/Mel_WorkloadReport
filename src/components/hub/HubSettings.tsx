@@ -1,0 +1,417 @@
+import { useEffect, useMemo, useState } from 'react'
+import { ExternalLink, Loader2, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import { useStore } from '../../data/store'
+import { useAuth } from '../../lib/auth'
+import { checkAssetUrl, linkHost, parseVideoUrl, verifyVideo } from '../../lib/links'
+import { ytPoster } from '../../lib/youtube'
+import { cx, formatDate, toMessage } from '../../lib/format'
+import { Modal } from '../ui/Modal'
+import { MIcon } from '../ui/MIcon'
+import { FaLinkInput } from '../FaLinkInput'
+import { VideoCategoryPicker } from '../VideoCategoryChips'
+import type { HubVideo } from '../../lib/hubVideos'
+import type { StandaloneVideo } from '../../types'
+
+const today = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/**
+ * The Videos Hub's own Settings (signed-in only): add videos that aren't on any task,
+ * and an overview table of EVERY video the hub shows — from tasks or added here.
+ * Videos added here are kept in settings.hubVideos; ones on tasks are managed on the task.
+ */
+export function HubSettings({ videos, onOpenVideo, onOpenTask }: { videos: HubVideo[]; onOpenVideo: (v: HubVideo) => void; onOpenTask: (taskId: string) => void }) {
+  const { settings, saveSettings } = useStore()
+  const [editing, setEditing] = useState<StandaloneVideo | null>(null)
+  const [removing, setRemoving] = useState<StandaloneVideo | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [q, setQ] = useState('')
+  const [source, setSource] = useState<'all' | 'task' | 'hub'>('all')
+
+  const hubVideos = settings.hubVideos ?? []
+  const iconFor = (name: string) => settings.videoCategories?.find((c) => c.name === name)?.icon ?? 'movie'
+
+  const rows = useMemo(() => {
+    const s = q.trim().toLowerCase()
+    return videos.filter(
+      (v) =>
+        (source === 'all' || (source === 'hub' ? !!v.standaloneId : !v.standaloneId)) &&
+        (!s || [v.title, v.taskName, ...v.categories].some((x) => x.toLowerCase().includes(s))),
+    )
+  }, [videos, q, source])
+  const counts = { all: videos.length, task: videos.filter((v) => !v.standaloneId).length, hub: videos.filter((v) => v.standaloneId).length }
+
+  const remove = async () => {
+    if (!removing) return
+    setBusy(true)
+    setError(null)
+    try {
+      await saveSettings({ ...settings, hubVideos: hubVideos.filter((v) => v.id !== removing.id) })
+      setRemoving(null)
+    } catch (e) {
+      setError(toMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-8 pb-10 pt-2">
+      <header>
+        <h1 className="font-display text-[2rem] font-bold leading-tight">Videos Hub settings</h1>
+        <p className="mt-1.5 text-sm text-muted">
+          Add videos that aren’t part of any task, and see every video the hub is showing. Videos on tasks are managed on their task.
+        </p>
+      </header>
+
+      {/* ── Add a video ── */}
+      <section className="rounded-3xl bg-card p-6 ring-1 ring-line sm:p-7">
+        <h2 className="text-base font-bold">Add a video</h2>
+        <p className="mt-0.5 text-xs text-muted">A YouTube link (public or unlisted). It shows in the hub straight away.</p>
+        <div className="mt-5">
+          <VideoForm key="add" all={videos} />
+        </div>
+      </section>
+
+      {/* ── Every video in the hub ── */}
+      <section className="rounded-3xl bg-card ring-1 ring-line">
+        <div className="flex flex-wrap items-center gap-3 border-b border-line px-6 py-4 sm:px-7">
+          <h2 className="mr-auto text-base font-bold">
+            All videos <span className="ml-1 font-semibold text-faint">{videos.length}</span>
+          </h2>
+          <div role="radiogroup" aria-label="Source" className="inline-flex items-center gap-0.5">
+            {(
+              [
+                ['all', 'All'],
+                ['task', 'On tasks'],
+                ['hub', 'Added here'],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={source === k}
+                onClick={() => setSource(k)}
+                className={cx('rounded-lg px-3 py-1.5 text-[13px] font-semibold transition', source === k ? 'bg-subtle text-ink' : 'text-faint hover:text-ink')}
+              >
+                {label} <span className="font-medium text-faint">{counts[k]}</span>
+              </button>
+            ))}
+          </div>
+          <label className="flex h-9 w-full items-center gap-2 rounded-xl bg-subtle px-3 sm:w-64">
+            <Search className="h-4 w-4 shrink-0 text-faint" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search videos" aria-label="Search videos" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-faint" />
+            {q && (
+              <button type="button" onClick={() => setQ('')} aria-label="Clear search" className="text-faint hover:text-ink">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </label>
+        </div>
+        {error && <p className="px-7 pt-3 text-sm font-medium text-rmit-red">{error}</p>}
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[860px] text-left text-sm">
+            <thead>
+              <tr className="whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.12em] text-faint">
+                <th className="py-3 pl-6 pr-3 font-bold sm:pl-7">Video</th>
+                <th className="px-3 py-3 font-bold">Categories</th>
+                <th className="px-3 py-3 font-bold">Source</th>
+                <th className="px-3 py-3 font-bold">Final artwork</th>
+                <th className="px-3 py-3 font-bold">Uploaded</th>
+                <th className="w-20 py-3 pl-3 pr-6 sm:pr-7" aria-label="Actions" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line border-t border-line">
+              {rows.map((v) => {
+                const own = v.standaloneId ? hubVideos.find((h) => h.id === v.standaloneId) : undefined
+                return (
+                  <tr key={v.key} className="align-middle transition hover:bg-subtle/60">
+                    <td className="py-3 pl-6 pr-3 sm:pl-7">
+                      <button type="button" onClick={() => onOpenVideo(v)} title={`Watch ${v.title}`} className="group flex min-w-0 items-center gap-3 text-left">
+                        <img src={ytPoster(v.videoId)} alt="" loading="lazy" className="h-10 w-[72px] shrink-0 rounded-lg object-cover" />
+                        <span className="line-clamp-2 max-w-[22rem] font-semibold transition group-hover:text-rmit-red">{v.title}</span>
+                      </button>
+                    </td>
+                    <td className="px-3 py-3">
+                      <div className="flex max-w-[16rem] flex-wrap gap-1">
+                        {v.categories.map((c) => (
+                          <span key={c} className="inline-flex items-center gap-1 rounded-full bg-subtle py-0.5 pl-1.5 pr-2 text-xs font-medium text-muted">
+                            <MIcon name={iconFor(c)} size={14} />
+                            {c}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="px-3 py-3">
+                      {v.taskId ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenTask(v.taskId!)}
+                          title="View the task's details"
+                          className="line-clamp-2 max-w-[14rem] text-left underline decoration-line underline-offset-4 transition hover:decoration-ink"
+                        >
+                          {v.taskName}
+                        </button>
+                      ) : (
+                        <span className="text-muted">Added here{own?.addedBy ? ` · ${own.addedBy}` : ''}</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-3">
+                      {v.faUrl ? (
+                        <a href={v.faUrl} target="_blank" rel="noopener noreferrer" title={v.faUrl} className="inline-flex items-center gap-1.5 text-muted transition hover:text-ink">
+                          {linkHost(v.faUrl)}
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                      ) : (
+                        <span className="text-faint">—</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3 text-muted">{formatDate(v.date)}</td>
+                    <td className="py-3 pl-3 pr-6 text-right sm:pr-7">
+                      {own && (
+                        <span className="inline-flex items-center gap-0.5">
+                          <button type="button" onClick={() => setEditing(own)} title="Edit" aria-label={`Edit ${v.title}`} className="rounded-md p-1.5 text-muted transition hover:bg-subtle hover:text-ink">
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                          <button type="button" onClick={() => setRemoving(own)} title="Remove from the hub" aria-label={`Remove ${v.title}`} className="rounded-md p-1.5 text-muted transition hover:bg-subtle hover:text-rmit-red">
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-7 py-12 text-center text-sm text-muted">
+                    {videos.length ? 'Nothing matches.' : 'No videos yet — add one above, or put a YouTube link on a task’s asset line.'}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <Modal open={!!editing} onClose={() => setEditing(null)} title="Edit video" widthClass="max-w-2xl">
+        {editing && <VideoForm key={editing.id} all={videos} initial={editing} onDone={() => setEditing(null)} />}
+      </Modal>
+
+      <Modal
+        open={!!removing}
+        onClose={() => setRemoving(null)}
+        title="Remove video"
+        widthClass="max-w-md"
+        footer={
+          <>
+            <button type="button" className="btn-outline" onClick={() => setRemoving(null)}>
+              Cancel
+            </button>
+            <button type="button" className="btn-primary" onClick={() => void remove()} disabled={busy}>
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+              Remove
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm text-muted">
+          Take <b className="font-semibold text-ink">{removing?.title}</b> off the Videos Hub? Only the hub changes — nothing on YouTube or SharePoint is touched.
+        </p>
+      </Modal>
+    </div>
+  )
+}
+
+/** Add (no `initial`) or edit a hub video: YouTube link (checked), title, categories, FA link, date, description. */
+function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?: StandaloneVideo; onDone?: () => void }) {
+  const { settings, saveSettings } = useStore()
+  const { user } = useAuth()
+  const [url, setUrl] = useState(initial?.url ?? '')
+  const [title, setTitle] = useState(initial?.title ?? '')
+  const [titleTouched, setTitleTouched] = useState(!!initial)
+  const [cats, setCats] = useState<string[]>(initial?.categories ?? [])
+  const [fa, setFa] = useState(initial?.faUrl ?? '')
+  const [date, setDate] = useState(initial?.addedAt ?? today())
+  const [description, setDescription] = useState(initial?.description ?? '')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [tried, setTried] = useState(false)
+
+  const parsed = url.trim() ? parseVideoUrl(url) : null
+  const ytId = parsed?.ok && parsed.provider === 'youtube' ? parsed.videoId : null
+  const linkProblem = !parsed ? null : !parsed.ok ? parsed.reason : parsed.provider !== 'youtube' ? 'The hub plays YouTube videos only.' : null
+  // Already in the hub? (On a task, or added here — editing skips itself.)
+  const dupe = ytId ? all.find((v) => v.videoId === ytId && v.standaloneId !== initial?.id) : undefined
+
+  // Check the video with YouTube a moment after the link looks right; take its title.
+  const [check, setCheck] = useState<{ id: string; state: 'checking' | 'ok' | 'bad'; reason?: string } | null>(
+    initial ? { id: initial.videoId, state: 'ok' } : null,
+  )
+  useEffect(() => {
+    if (!ytId || (initial && ytId === initial.videoId)) return
+    let live = true
+    setCheck({ id: ytId, state: 'checking' })
+    const t = window.setTimeout(async () => {
+      const res = await verifyVideo({ provider: 'youtube', videoId: ytId, url })
+      if (!live) return
+      if (!res.ok) return setCheck({ id: ytId, state: 'bad', reason: res.reason })
+      setCheck({ id: ytId, state: 'ok' })
+      if (!titleTouched && res.title) setTitle(res.title)
+    }, 450)
+    return () => {
+      live = false
+      window.clearTimeout(t)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ytId])
+  const checked = !!ytId && check?.id === ytId ? check : null
+
+  const faCheck = fa.trim() ? checkAssetUrl(fa) : null
+  const problems = [
+    !url.trim() && 'Paste a YouTube link.',
+    linkProblem,
+    dupe && (dupe.taskId ? `Already in the hub — on the task “${dupe.taskName}”.` : 'Already in the hub.'),
+    checked?.state === 'bad' && checked.reason,
+    !title.trim() && 'Give it a title.',
+    cats.length === 0 && 'Pick at least one category.',
+    faCheck && !faCheck.ok && `FA link — ${faCheck.reason}`,
+  ].filter(Boolean) as string[]
+  const ready = problems.length === 0 && checked?.state === 'ok'
+
+  const save = async () => {
+    setTried(true)
+    if (!ready || !ytId) return
+    setSaving(true)
+    setError(null)
+    const list = settings.hubVideos ?? []
+    const video: StandaloneVideo = {
+      id: initial?.id ?? crypto.randomUUID(),
+      url: `https://www.youtube.com/watch?v=${ytId}`,
+      videoId: ytId,
+      title: title.trim(),
+      categories: cats,
+      addedAt: date || today(),
+      faUrl: faCheck?.ok ? faCheck.url : '',
+      ...(description.trim() ? { description: description.trim() } : {}),
+      ...(initial?.addedBy ? { addedBy: initial.addedBy } : user ? { addedBy: user } : {}),
+    }
+    try {
+      await saveSettings({ ...settings, hubVideos: initial ? list.map((v) => (v.id === initial.id ? video : v)) : [video, ...list] })
+      if (initial) onDone?.()
+      else {
+        setUrl('')
+        setTitle('')
+        setTitleTouched(false)
+        setCats([])
+        setFa('')
+        setDate(today())
+        setDescription('')
+        setTried(false)
+        setCheck(null)
+      }
+    } catch (e) {
+      setError(toMessage(e))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const label = 'mb-1.5 block text-xs font-semibold text-ink'
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        void save()
+      }}
+      className="grid gap-x-5 gap-y-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
+    >
+      <div className="md:col-span-2">
+        <span className={label}>
+          YouTube link <span className="text-rmit-red">*</span>
+        </span>
+        <div className="flex items-center gap-3">
+          {ytId && <img src={ytPoster(ytId)} alt="" className="h-12 w-[86px] shrink-0 rounded-lg object-cover" />}
+          <div className="min-w-0 flex-1">
+            <input
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://youtu.be/…"
+              aria-label="YouTube link"
+              autoFocus={!initial}
+              className={cx('input', (linkProblem || dupe || checked?.state === 'bad') && 'border-rmit-red')}
+            />
+            {ytId && checked?.state === 'checking' && (
+              <p className="mt-1 inline-flex items-center gap-1.5 text-[11px] text-muted">
+                <Loader2 className="h-3 w-3 animate-spin" /> Checking with YouTube…
+              </p>
+            )}
+            {(linkProblem || dupe || checked?.state === 'bad') && (
+              <p className="mt-1 text-[11px] font-medium text-rmit-red">{linkProblem ?? (dupe ? problems.find((p) => p.startsWith('Already')) : checked?.reason)}</p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <label className="block md:col-span-2">
+        <span className={label}>
+          Title <span className="text-rmit-red">*</span> <span className="font-normal text-faint">YouTube’s, when the link is checked — change it if you like</span>
+        </span>
+        <input
+          value={title}
+          onChange={(e) => {
+            setTitle(e.target.value)
+            setTitleTouched(true)
+          }}
+          aria-label="Title"
+          className={cx('input', tried && !title.trim() && 'border-rmit-red')}
+        />
+      </label>
+
+      <div>
+        <span className={label}>
+          Category <span className="text-rmit-red">*</span>
+        </span>
+        <VideoCategoryPicker value={cats} onChange={setCats} invalid={tried} label="Video categories" />
+      </div>
+
+      <label className="block">
+        <span className={label}>Upload date</span>
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Upload date" className="input" />
+      </label>
+
+      <div className="md:col-span-2">
+        <span className={label}>
+          FA link <span className="font-normal text-faint">optional — where the final files live</span>
+        </span>
+        <FaLinkInput value={fa} onChange={setFa} localLines={[]} prefix={false} placeholder="https://…sharepoint.com/…" />
+      </div>
+
+      <label className="block md:col-span-2">
+        <span className={label}>
+          Description <span className="font-normal text-faint">optional</span>
+        </span>
+        <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} aria-label="Description" className="input resize-y" />
+      </label>
+
+      <div className="flex flex-wrap items-center gap-3 md:col-span-2">
+        <button type="submit" className="btn-primary" disabled={saving}>
+          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : initial ? null : <Plus className="h-4 w-4" />}
+          {initial ? 'Save changes' : 'Add to the hub'}
+        </button>
+        {initial && (
+          <button type="button" className="btn-outline" onClick={onDone}>
+            Cancel
+          </button>
+        )}
+        {tried && problems.length > 0 && <p className="text-xs font-medium text-rmit-red">{problems[0]}</p>}
+        {error && <p className="text-xs font-medium text-rmit-red">{error}</p>}
+      </div>
+    </form>
+  )
+}

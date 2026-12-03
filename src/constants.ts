@@ -1,4 +1,4 @@
-import type { Squad, Size, AppSettings, AssetRate, AssetRates, FunctionConfig, FunctionData, FunctionEntry, ChartGroup, ChartGroups, RateLogEntry, RatePer } from './types'
+import type { Squad, Size, AppSettings, AssetRate, AssetRates, FunctionConfig, FunctionData, FunctionEntry, ChartGroup, ChartGroups, RateLogEntry, RatePer, StandaloneVideo, VideoCategory, VideoHubPrefs } from './types'
 
 /**
  * Default squads (stakeholders). Editable in Settings like the other lists — this
@@ -463,6 +463,72 @@ export function normalizeMondayBoards(raw: unknown): string[] {
   return out
 }
 
+/** The Videos Hub's starting categories (icons are Material Symbols names — see lib/materialIcons). */
+export const DEFAULT_VIDEO_CATEGORIES: VideoCategory[] = [
+  { id: 'student-life', name: 'Student life', icon: 'backpack' },
+  { id: 'study-at-rmit', name: 'Study at RMIT', icon: 'school' },
+  { id: 'research', name: 'Research', icon: 'science' },
+  { id: 'design-art', name: 'Design & art', icon: 'palette' },
+  { id: 'talks-events', name: 'Talks & events', icon: 'mic' },
+  { id: 'community-impact', name: 'Community & impact', icon: 'volunteer_activism' },
+  { id: 'brand-culture', name: 'Brand & culture', icon: 'favorite' },
+]
+
+/** A category id from its name ("Design & art" → "design-art"). */
+export function categorySlug(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'category'
+}
+
+/** A new id for `name` that no category in `list` already uses. */
+export function newCategoryId(name: string, list: VideoCategory[]): string {
+  const base = categorySlug(name)
+  let id = base
+  for (let n = 2; list.some((c) => c.id === id); n++) id = `${base}-${n}`
+  return id
+}
+
+/** Coerce a stored `hub_videos` value: well-formed YouTube entries only (bad rows dropped). */
+export function normalizeHubVideos(raw: unknown): StandaloneVideo[] {
+  if (!Array.isArray(raw)) return []
+  const out: StandaloneVideo[] = []
+  for (const r of raw as Partial<StandaloneVideo>[]) {
+    if (!r || typeof r.id !== 'string' || typeof r.videoId !== 'string' || !r.videoId) continue
+    if (out.some((o) => o.id === r.id)) continue
+    out.push({
+      id: r.id,
+      url: typeof r.url === 'string' && r.url ? r.url : `https://www.youtube.com/watch?v=${r.videoId}`,
+      videoId: r.videoId,
+      title: typeof r.title === 'string' ? r.title : '',
+      categories: Array.isArray(r.categories) ? r.categories.filter((c): c is string => typeof c === 'string') : [],
+      addedAt: typeof r.addedAt === 'string' && /^\d{4}-\d{2}-\d{2}/.test(r.addedAt) ? r.addedAt.slice(0, 10) : new Date().toISOString().slice(0, 10),
+      faUrl: typeof r.faUrl === 'string' ? r.faUrl : '',
+      ...(typeof r.description === 'string' && r.description ? { description: r.description } : {}),
+      ...(typeof r.addedBy === 'string' && r.addedBy ? { addedBy: r.addedBy } : {}),
+    })
+  }
+  return out
+}
+
+/** Coerce a stored `video_hub` value (anything unknown → the defaults: YouTube titles). */
+export function normalizeVideoHubPrefs(raw: unknown): VideoHubPrefs {
+  const r = (raw ?? {}) as Partial<VideoHubPrefs>
+  return { titleSource: r.titleSource === 'asset' ? 'asset' : 'youtube' }
+}
+
+/** Coerce a stored `video_categories` value: unique non-empty names, each with an icon.
+ *  Not a list at all (column missing / never saved) → the defaults; an empty list stays empty. */
+export function normalizeVideoCategories(raw: unknown): VideoCategory[] {
+  if (!Array.isArray(raw)) return DEFAULT_VIDEO_CATEGORIES.map((c) => ({ ...c }))
+  const out: VideoCategory[] = []
+  for (const c of raw as Partial<VideoCategory>[]) {
+    const name = typeof c?.name === 'string' ? c.name.trim() : ''
+    if (!name || out.some((o) => o.name.toLowerCase() === name.toLowerCase())) continue
+    const id = typeof c.id === 'string' && c.id && !out.some((o) => o.id === c.id) ? c.id : newCategoryId(name, out)
+    out.push({ id, name, icon: typeof c.icon === 'string' && c.icon ? c.icon : 'movie' })
+  }
+  return out
+}
+
 export const DEFAULT_SETTINGS: AppSettings = {
   squads: DEFAULT_SQUADS,
   campaigns: DEFAULT_CAMPAIGNS,
@@ -486,6 +552,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   campaignKeywords: {},
   chartGroups: { asset: [], type: [] },
   customHolidays: [],
+  videoCategories: DEFAULT_VIDEO_CATEGORIES.map((c) => ({ ...c })),
+  videoHub: { titleSource: 'youtube' },
+  hubVideos: [],
 }
 
 /** Legacy fixed breakdown keys → their default display names, for migrating old data. */

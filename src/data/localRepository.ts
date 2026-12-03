@@ -13,6 +13,9 @@ import {
   normalizeKeywordMap,
   normalizeMondayBoards,
   normalizeChartGroups,
+  normalizeVideoCategories,
+  normalizeVideoHubPrefs,
+  normalizeHubVideos,
   normalizeSizeDurations,
   normalizeAssetRates,
   normalizeRateLog,
@@ -276,6 +279,9 @@ export class LocalRepository implements Repository {
       assetRates: normalizeAssetRates(stored.assetRates),
       assetRatesLog: normalizeRateLog(stored.assetRatesLog),
       customHolidays: normalizeCustomHolidays(stored.customHolidays),
+      videoCategories: normalizeVideoCategories(stored.videoCategories),
+      videoHub: normalizeVideoHubPrefs(stored.videoHub),
+      hubVideos: normalizeHubVideos(stored.hubVideos),
     }
   }
 
