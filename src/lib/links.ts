@@ -1,0 +1,263 @@
+import type { AssetLine, ShowcaseVideo, TaskImage, TaskLinks } from '../types'
+
+// ─────────────────────────────────────────────────────────────────────────────
+// A task's ASSET LINES: each deliverable's name, its FA (final artwork) link — where
+// it really lives, SharePoint / OneDrive / Drive… — and its demo: uploaded images or
+// YouTube / Vimeo links (videos are never uploaded). The app keeps verified links,
+// never the artwork. Everything is checked BEFORE it can be saved:
+//   · FA links must be a well-formed http(s) URL with a real host name;
+//   · videos must be a recognised YouTube / Vimeo link AND the video must exist
+//     (checked against the provider — see verifyVideo).
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const EMPTY_LINKS: TaskLinks = { lines: [] }
+export const MAX_LINES = 30
+export const MAX_VIDEOS_PER_LINE = 5
+/** Id of the line that gathers a task's demo images not on any line (older tasks). */
+export const LOOSE_LINE_ID = 'loose-images'
+
+const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`)
+
+const isVideo = (v: unknown): v is ShowcaseVideo => {
+  const x = v as ShowcaseVideo | null
+  return !!x && typeof x.url === 'string' && (x.provider === 'youtube' || x.provider === 'vimeo') && !!x.videoId
+}
+
+/** Tolerant reader for the stored jsonb (null, partial, or the short-lived
+ *  `{ assets, videos }` shape — each old asset link becomes a line). */
+export function normalizeLinks(raw: unknown): TaskLinks {
+  const r = (raw ?? {}) as { lines?: unknown; assets?: unknown; videos?: unknown }
+  const lines: AssetLine[] = Array.isArray(r.lines)
+    ? (r.lines as Partial<AssetLine>[])
+        .filter((l) => !!l && typeof l === 'object')
+        .map((l) => ({
+          id: typeof l.id === 'string' && l.id ? l.id : newId(),
+          name: typeof l.name === 'string' ? l.name : '',
+          faUrl: typeof l.faUrl === 'string' ? l.faUrl : '',
+          imageIds: Array.isArray(l.imageIds) ? l.imageIds.filter((x): x is string => typeof x === 'string') : [],
+          videos: Array.isArray(l.videos) ? l.videos.filter(isVideo) : [],
+        }))
+    : []
+  if (Array.isArray(r.assets))
+    for (const a of r.assets as { url?: unknown; label?: unknown }[])
+      if (a && typeof a.url === 'string')
+        lines.push({ id: newId(), name: typeof a.label === 'string' ? a.label : labelFromUrl(a.url), faUrl: a.url, imageIds: [], videos: [] })
+  if (Array.isArray(r.videos) && r.videos.some(isVideo))
+    lines.push({ id: newId(), name: 'Videos', faUrl: '', imageIds: [], videos: r.videos.filter(isVideo) })
+  return { lines }
+}
+
+const nameKey = (s: string) => s.trim().toLowerCase()
+
+/** "Asset n" for the line at `index` — its own number when free, else the next free one. */
+export function autoAssetName(lines: AssetLine[], index: number, exceptId?: string): string {
+  const taken = new Set(lines.filter((l) => l.id !== exceptId).map((l) => nameKey(l.name)))
+  let n = index + 1
+  while (taken.has(nameKey(`Asset ${n}`))) n++
+  return `Asset ${n}`
+}
+
+/** A new line, already named "Asset n" (renamable). */
+export const newLine = (lines: AssetLine[]): AssetLine => ({ id: newId(), name: autoAssetName(lines, lines.length), faUrl: '', imageIds: [], videos: [] })
+
+/** Lowercased names used by more than one line (a task's line names must be unique). */
+export function duplicateNames(lines: AssetLine[]): Set<string> {
+  const seen = new Set<string>()
+  const dup = new Set<string>()
+  for (const l of lines) {
+    const k = nameKey(l.name)
+    if (!k) continue
+    if (seen.has(k)) dup.add(k)
+    seen.add(k)
+  }
+  return dup
+}
+
+/**
+ * The lines as shown: dangling image ids dropped, and any of the task's images on NO
+ * line gathered into one "Demo images" line (tasks from before lines existed). The
+ * id is fixed, so opening such a task is never a change in itself.
+ */
+export function withLooseImages(lines: AssetLine[], images: TaskImage[]): AssetLine[] {
+  const have = new Set(images.map((i) => i.id))
+  const clean = lines.map((l) => (l.imageIds.every((id) => have.has(id)) ? l : { ...l, imageIds: l.imageIds.filter((id) => have.has(id)) }))
+  const used = new Set(clean.flatMap((l) => l.imageIds))
+  const loose = images.filter((i) => !used.has(i.id)).map((i) => i.id)
+  if (!loose.length) return clean
+  const existing = clean.find((l) => l.id === LOOSE_LINE_ID)
+  if (existing) return clean.map((l) => (l === existing ? { ...l, imageIds: [...l.imageIds, ...loose] } : l))
+  return [...clean, { id: LOOSE_LINE_ID, name: 'Demo images', faUrl: '', imageIds: loose, videos: [] }]
+}
+
+export const lineIsEmpty = (l: AssetLine) => !l.name.trim() && !l.faUrl.trim() && !l.imageIds.length && !l.videos.length
+
+/** Why these lines can't be saved yet (empty = fine). Blank lines are ignored — they're dropped on save. */
+export function lineProblems(lines: AssetLine[]): string[] {
+  const out: string[] = []
+  lines.forEach((l, i) => {
+    if (lineIsEmpty(l)) return
+    const who = l.name.trim() ? `“${l.name.trim()}”` : `Asset line ${i + 1}`
+    if (!l.name.trim()) out.push(`${who} needs a name.`)
+    if (l.faUrl.trim()) {
+      const c = checkAssetUrl(l.faUrl)
+      if (!c.ok) out.push(`${who}: FA link — ${c.reason}`)
+    }
+  })
+  for (const k of duplicateNames(lines.filter((l) => !lineIsEmpty(l)))) {
+    const name = lines.find((l) => nameKey(l.name) === k)!.name.trim()
+    out.push(`“${name}” is used by more than one line — give each asset its own name.`)
+  }
+  return out
+}
+
+/** The lines as saved: blank ones dropped, names trimmed, FA links normalised. */
+export function cleanLines(lines: AssetLine[]): AssetLine[] {
+  return lines
+    .filter((l) => !lineIsEmpty(l))
+    .map((l) => {
+      const c = l.faUrl.trim() ? checkAssetUrl(l.faUrl) : null
+      return { ...l, name: l.name.trim(), faUrl: c?.ok ? c.url : l.faUrl.trim() }
+    })
+}
+
+/** Stable text form of the lines, for "has anything changed" checks. */
+export const linesSignature = (lines: AssetLine[]) =>
+  lines.map((l) => [l.id, l.name.trim(), l.faUrl.trim(), l.imageIds.join(','), l.videos.map((v) => `${v.provider}:${v.videoId}`).join(',')].join('|'))
+
+// ── Asset links ─────────────────────────────────────────────────────────────
+
+/** Where an asset link points, for a small badge (recognised hosts only). */
+export function linkHost(url: string): string {
+  try {
+    const h = new URL(url).hostname.toLowerCase()
+    if (h.endsWith('sharepoint.com')) return h.includes('-my.') ? 'OneDrive' : 'SharePoint'
+    if (h === '1drv.ms' || h.endsWith('onedrive.live.com')) return 'OneDrive'
+    if (h.endsWith('drive.google.com') || h.endsWith('docs.google.com')) return 'Google Drive'
+    if (h.endsWith('dropbox.com')) return 'Dropbox'
+    if (h.endsWith('box.com')) return 'Box'
+    if (h.endsWith('frame.io')) return 'Frame.io'
+    if (h.endsWith('figma.com')) return 'Figma'
+    if (h.endsWith('canva.com')) return 'Canva'
+    if (h.endsWith('monday.com')) return 'monday.com'
+    if (h.endsWith('youtube.com') || h === 'youtu.be') return 'YouTube'
+    if (h.endsWith('vimeo.com')) return 'Vimeo'
+    return h.replace(/^www\./, '')
+  } catch {
+    return ''
+  }
+}
+
+/** A readable default name from a URL: the last meaningful path segment, else the host. */
+export function labelFromUrl(url: string): string {
+  try {
+    const u = new URL(url)
+    const segs = u.pathname.split('/').filter(Boolean).map((s) => decodeURIComponent(s))
+    // SharePoint sharing links (/:f:/s/…/<token>) end in an opaque token — skip those.
+    const meaningful = segs.filter((s) => !/^:[a-z]:$/i.test(s) && !/^[A-Za-z0-9_-]{20,}$/.test(s))
+    const last = meaningful[meaningful.length - 1]
+    return (last && last.length <= 80 ? last.replace(/[-_]+/g, ' ') : '') || linkHost(url) || url
+  } catch {
+    return url
+  }
+}
+
+export type LinkCheck = { ok: true; url: string } | { ok: false; reason: string }
+
+/**
+ * Is this a usable link? Must be http(s), with a dotted host name (or localhost),
+ * no spaces. A missing scheme is added ("sharepoint.com/…" → https://…).
+ */
+export function checkAssetUrl(input: string): LinkCheck {
+  const raw = input.trim()
+  if (!raw) return { ok: false, reason: 'Paste a link.' }
+  if (/\s/.test(raw)) return { ok: false, reason: 'A link can’t contain spaces.' }
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`
+  let u: URL
+  try {
+    u = new URL(withScheme)
+  } catch {
+    return { ok: false, reason: 'That isn’t a valid link.' }
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return { ok: false, reason: 'Only web links (https://…) can be added.' }
+  const host = u.hostname
+  if (!host || (!host.includes('.') && host !== 'localhost')) return { ok: false, reason: 'That link has no valid site name.' }
+  if (/\.$/.test(host) || /^\.|\.\./.test(host)) return { ok: false, reason: 'That link has no valid site name.' }
+  return { ok: true, url: u.toString() }
+}
+
+// ── Showcase videos ─────────────────────────────────────────────────────────
+
+export type VideoParse = { ok: true; provider: 'youtube' | 'vimeo'; videoId: string; url: string } | { ok: false; reason: string }
+
+/** Recognise a YouTube or Vimeo link and pull out the video id. */
+export function parseVideoUrl(input: string): VideoParse {
+  const base = checkAssetUrl(input)
+  if (!base.ok) return base
+  const u = new URL(base.url)
+  const h = u.hostname.toLowerCase().replace(/^(www|m|music)\./, '')
+  const YT_ID = /^[A-Za-z0-9_-]{11}$/
+  if (h === 'youtu.be') {
+    const id = u.pathname.split('/')[1] ?? ''
+    return YT_ID.test(id) ? { ok: true, provider: 'youtube', videoId: id, url: base.url } : { ok: false, reason: 'That YouTube link has no video id.' }
+  }
+  if (h === 'youtube.com' || h === 'youtube-nocookie.com') {
+    const v = u.searchParams.get('v')
+    if (v && YT_ID.test(v)) return { ok: true, provider: 'youtube', videoId: v, url: base.url }
+    const m = u.pathname.match(/^\/(?:shorts|embed|live|v)\/([A-Za-z0-9_-]{11})/)
+    if (m) return { ok: true, provider: 'youtube', videoId: m[1], url: base.url }
+    return { ok: false, reason: 'That YouTube link doesn’t point to a video.' }
+  }
+  if (h === 'vimeo.com' || h === 'player.vimeo.com') {
+    const m = u.pathname.match(/\/(?:video\/)?(\d{5,})/)
+    return m ? { ok: true, provider: 'vimeo', videoId: m[1], url: base.url } : { ok: false, reason: 'That Vimeo link doesn’t point to a video.' }
+  }
+  return { ok: false, reason: 'Only YouTube and Vimeo videos can be added here.' }
+}
+
+/** Thumbnail URL: YouTube's is derived from the id; Vimeo's was stored at verification
+ *  (from Vimeo's own oEmbed answer — no third-party thumbnail service). */
+export function videoThumb(v: Pick<ShowcaseVideo, 'provider' | 'videoId' | 'thumb'>): string | null {
+  return v.provider === 'youtube' ? `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg` : (v.thumb ?? null)
+}
+
+export function videoWatchUrl(v: Pick<ShowcaseVideo, 'provider' | 'videoId'>): string {
+  return v.provider === 'youtube' ? `https://www.youtube.com/watch?v=${v.videoId}` : `https://vimeo.com/${v.videoId}`
+}
+
+/**
+ * Check the video really exists before it can be added.
+ *  · YouTube: load its thumbnail. A missing / private / deleted video serves YouTube's
+ *    120×90 placeholder instead of a real 480×360 frame — the only browser-side check
+ *    that needs no API key (YouTube's oEmbed sends no CORS headers).
+ *  · Vimeo: its oEmbed endpoint (CORS-enabled) answers 404 for a missing or private video.
+ */
+export async function verifyVideo(p: { provider: 'youtube' | 'vimeo'; videoId: string; url: string }): Promise<{ ok: true; title?: string; thumb?: string } | { ok: false; reason: string }> {
+  if (p.provider === 'youtube') {
+    const ok = await new Promise<boolean>((resolve) => {
+      const img = new Image()
+      const t = window.setTimeout(() => resolve(false), 8000)
+      img.onload = () => {
+        window.clearTimeout(t)
+        resolve(img.naturalWidth > 120)
+      }
+      img.onerror = () => {
+        window.clearTimeout(t)
+        resolve(false)
+      }
+      img.src = `https://i.ytimg.com/vi/${p.videoId}/hqdefault.jpg`
+    })
+    return ok ? { ok: true } : { ok: false, reason: 'YouTube has no public video at that link (deleted, private or mistyped?).' }
+  }
+  try {
+    const res = await fetch(`https://vimeo.com/api/oembed.json?url=${encodeURIComponent(`https://vimeo.com/${p.videoId}`)}`)
+    if (!res.ok) return { ok: false, reason: 'Vimeo has no public video at that link (deleted, private or mistyped?).' }
+    const j = (await res.json()) as { title?: string; thumbnail_url?: string }
+    return { ok: true, title: j.title, thumb: j.thumbnail_url }
+  } catch {
+    return { ok: false, reason: 'Couldn’t reach Vimeo to check that video — try again.' }
+  }
+}
+
+export function makeVideo(p: { provider: 'youtube' | 'vimeo'; videoId: string; url: string }, extra: { title?: string; thumb?: string } = {}): ShowcaseVideo {
+  return { id: newId(), url: p.url, provider: p.provider, videoId: p.videoId, ...(extra.title ? { title: extra.title } : {}), ...(extra.thumb ? { thumb: extra.thumb } : {}) }
+}

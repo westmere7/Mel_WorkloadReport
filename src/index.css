@@ -130,6 +130,31 @@
 }
 
 @layer components {
+  /* Videos Hub rows scroll sideways by arrows / trackpad — no visible scrollbar. */
+  .hub-row {
+    scrollbar-width: none;
+  }
+  .hub-row::-webkit-scrollbar {
+    display: none;
+  }
+  /* Videos Hub panels: a thin, quiet scrollbar in either theme. */
+  .hub-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+  /* Hover-preview loading line (shown while the preview's player loads). */
+  .hub-load {
+    animation: hub-load 1.1s ease-in-out infinite;
+  }
+  @keyframes hub-load {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(300%);
+    }
+  }
+
   /* Flat panels — distinguished from the page purely by their surface colour,
      no shadow or outline (kept intentionally minimal in both themes). */
   .card {

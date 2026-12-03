@@ -6,6 +6,7 @@ import { useAuth } from './lib/auth'
 import { CardPresenterProvider } from './components/CardPresenter'
 import { Dashboard } from './pages/Dashboard'
 import { HelpPage } from './pages/Help'
+import { VideosHubPage } from './pages/VideosHub'
 import { TaskList } from './pages/TaskList'
 import { CalendarPage } from './pages/Calendar'
 import { SettingsPage } from './pages/Settings'
@@ -21,6 +22,17 @@ export default function App() {
         element={
           <StoreProvider>
             <MondayItemViewPage />
+          </StoreProvider>
+        }
+      />
+
+      {/* GCMC Videos Hub — a dedicated, public page: store only, with its own sidebar
+          (categories) and none of the app's sidebar or header. */}
+      <Route
+        path="/videos"
+        element={
+          <StoreProvider>
+            <VideosHubPage />
           </StoreProvider>
         }
       />

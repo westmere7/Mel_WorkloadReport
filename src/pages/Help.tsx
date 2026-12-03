@@ -421,8 +421,14 @@ export function HelpPage() {
                       in <XRef to="settings">Settings → Timing &amp; effort</XRef>.
                     </>,
                     <>
-                      <B>Images & history</B> — up to 10 attachments per task, plus an automatic log of who
-                      changed what, when.
+                      <B>Assets</B> — one line per deliverable: its name, its FA (final artwork) link to where
+                      the files live, and a demo — uploaded images or a YouTube / Vimeo link. Only the name
+                      is required; links are checked before they can be saved, and FA links already used on
+                      other tasks are offered as you type. The Assets panel saves on its own. A green tick
+                      on the Assets button means the task has some.
+                    </>,
+                    <>
+                      <B>History</B> — an automatic log of who changed what, when.
                     </>,
                     <>
                       <B>Drafts</B> — save with just a name and finish later. Drafts show faded in the{' '}
@@ -448,8 +454,12 @@ export function HelpPage() {
                       <XRef to="reading">dashboard</XRef> lands here with the matching filters pre-applied.
                     </>,
                     <>
-                      <B>Open any task</B> for its full breakdown, images, monday link and edit history —
+                      <B>Open any task</B> for its full breakdown, assets, monday link and edit history —
                       editors can edit or delete from the same view.
+                    </>,
+                    <>
+                      <B>Right-click a task</B> for quick actions: add an asset, open its assets, star it, show
+                      only its campaign or squad, copy its code or name, see its history, or delete it.
                     </>,
                     <>
                       <B>Star tasks</B> as a personal marker for quick filtering. Stars are yours, not shared.
@@ -457,7 +467,7 @@ export function HelpPage() {
                     <>
                       <B>Export & import CSV</B> — a spreadsheet-ready backup with one column per asset type
                       plus the per-function data. Imports can merge or replace; round-trips are lossless
-                      except for images.
+                      except for images and asset lines.
                     </>,
                   ]}
                 />

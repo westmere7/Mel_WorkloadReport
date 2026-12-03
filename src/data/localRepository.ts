@@ -1,5 +1,6 @@
 import type { AppSettings, Task, TaskInput } from '../types'
 import { normalizeCustomHolidays } from '../lib/holidays'
+import { normalizeLinks } from '../lib/links'
 import type { Repository } from './repository'
 import type { SnapshotMeta, SnapshotPayload } from '../lib/snapshot'
 import { normalizeBoard, type AssetBoard } from '../lib/assetLines'
@@ -91,6 +92,7 @@ export class LocalRepository implements Repository {
       size: t.size ?? 'M',
       createdBy: t.createdBy ?? null,
       images: t.images ?? [],
+      links: normalizeLinks(t.links),
       assetBreakdown: normalizeBreakdown(t.assetBreakdown),
       functionData: normalizeFunctionData(t.functionData),
     }))
@@ -125,6 +127,8 @@ export class LocalRepository implements Repository {
     const updated: Task = {
       ...tasks[idx],
       ...input,
+      // A save that leaves links out keeps the task's links (same rule as Supabase).
+      links: input.links ?? tasks[idx].links,
       id,
       updatedAt: new Date().toISOString(),
     }

@@ -8,14 +8,21 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Copy,
   DatabaseBackup,
   Eye,
   EyeOff,
   FilePen,
-  Images,
+  Filter,
+  History,
+  Paperclip,
+  Plus,
   Search,
   Star,
   StickyNote,
+  Trash2,
+  Type,
+  Users,
   X,
 } from 'lucide-react'
 import { Card } from '../components/ui/Card'
@@ -29,6 +36,10 @@ import { ImportBackupModal } from '../components/ImportBackupModal'
 import { TaskForm } from '../components/TaskForm'
 import { TaskDetails } from '../components/TaskDetails'
 import { TaskStar } from '../components/TaskStar'
+import { ContextMenu, type MenuItem } from '../components/ui/ContextMenu'
+import { TaskLogModal } from '../components/TaskLogModal'
+import { QuickAddAssetModal } from '../components/QuickAddAsset'
+import { withLooseImages } from '../lib/links'
 import { useStore } from '../data/store'
 import { useAuth } from '../lib/auth'
 import { SIZES, SIZE_ORDER, SIZE_TONE, withFallback } from '../constants'
@@ -95,7 +106,7 @@ function loadCols(): ColVisibility {
  * surround and Import & Backup).
  */
 export function TaskList({ seed, embedded = false }: { seed?: URLSearchParams; embedded?: boolean } = {}) {
-  const { tasks, settings, updateTask, deleteTask } = useStore()
+  const { tasks, settings, updateTask, deleteTask, toggleStar } = useStore()
   const { canEdit } = useAuth()
 
   // Long task names are clipped in their column and auto-scroll on row hover.
@@ -190,6 +201,16 @@ export function TaskList({ seed, embedded = false }: { seed?: URLSearchParams; e
   const starredCount = useMemo(() => tasks.filter((t) => t.starred).length, [tasks])
 
   const [editing, setEditing] = useState<Task | null>(null)
+  // Edit modal opened from the right-click "Assets" item → start on the Assets panel.
+  const [editAssets, setEditAssets] = useState(false)
+  const closeEditing = () => {
+    setEditing(null)
+    setEditAssets(false)
+  }
+  const [menu, setMenu] = useState<{ task: Task; x: number; y: number } | null>(null)
+  const [quickAdd, setQuickAdd] = useState<Task | null>(null)
+  const [viewing, setViewing] = useState<Task | null>(null) // read-only details (menu → View details)
+  const [logTask, setLogTask] = useState<Task | null>(null) // edit history (menu)
   const [deleting, setDeleting] = useState<Task | null>(null)
   const [ioOpen, setIoOpen] = useState(false)
   const [page, setPage] = useState(1)
@@ -282,14 +303,56 @@ export function TaskList({ seed, embedded = false }: { seed?: URLSearchParams; e
   const handleUpdate = async (input: TaskInput) => {
     if (!editing) return
     await updateTask(editing.id, input)
-    setEditing(null)
+    closeEditing()
   }
 
   const confirmDelete = async () => {
     if (!deleting) return
     await deleteTask(deleting.id)
     setDeleting(null)
-    setEditing(null)
+    closeEditing()
+  }
+
+  // Right-click menu for a row, in small groups: open · assets · mark & narrow the
+  // list · copy & links · history · delete. Viewers (signed out) only get what
+  // doesn't change anything.
+  const menuGroups = (t: Task): MenuItem[][] => {
+    const lineCount = withLooseImages(t.links?.lines ?? [], t.images ?? []).length
+    const ic = 'h-4 w-4'
+    const copy = (text: string) => void navigator.clipboard?.writeText(text)
+    const only = <T,>(cond: unknown, item: T): T[] => (cond ? [item] : [])
+    return [
+      [
+        { label: canEdit ? 'Edit task' : 'View task', primary: true, icon: canEdit ? <FilePen className={ic} /> : <Eye className={ic} />, onSelect: () => setEditing(t) },
+        ...only(canEdit, { label: 'View details', icon: <Eye className={ic} />, onSelect: () => setViewing(t) }),
+      ],
+      canEdit
+        ? [
+            { label: 'Add asset…', icon: <Plus className={ic} />, onSelect: () => setQuickAdd(t) },
+            {
+              label: 'Assets',
+              hint: lineCount ? String(lineCount) : undefined,
+              icon: <Paperclip className={ic} />,
+              onSelect: () => {
+                setEditAssets(true)
+                setEditing(t)
+              },
+            },
+          ]
+        : [],
+      [
+        ...only(canEdit, { label: t.starred ? 'Unstar' : 'Star', icon: <Star className={cx(ic, t.starred && 'fill-current text-amber-400')} />, onSelect: () => void toggleStar(t.id) }),
+        ...only(t.campaign, { label: 'Only this campaign', hint: t.campaign, icon: <Filter className={ic} />, onSelect: () => setCampaigns([t.campaign]) }),
+        ...only(t.squad, { label: 'Only this squad', hint: t.squad, icon: <Users className={ic} />, onSelect: () => setSquads([t.squad]) }),
+      ],
+      [
+        ...only(t.code, { label: 'Copy code', hint: t.code, icon: <Copy className={ic} />, onSelect: () => copy(t.code) }),
+        { label: 'Copy name', icon: <Type className={ic} />, onSelect: () => copy(t.name) },
+        ...only(t.mondayUrl, { label: 'Open in monday.com', icon: <img src="/monday.svg" alt="" className={ic} />, onSelect: () => window.open(t.mondayUrl, '_blank', 'noopener,noreferrer') }),
+      ],
+      [...only(canEdit, { label: 'Edit history', hint: t.log?.length ? String(t.log.length) : undefined, icon: <History className={ic} />, onSelect: () => setLogTask(t) })],
+      [...only(canEdit, { label: 'Delete task…', icon: <Trash2 className={ic} />, danger: true, onSelect: () => setDeleting(t) })],
+    ]
   }
 
   const clearFilters = () => {
@@ -587,7 +650,17 @@ export function TaskList({ seed, embedded = false }: { seed?: URLSearchParams; e
                     t.draft && 'opacity-45 hover:opacity-90',
                   )}
                   onClick={() => setEditing(t)}
-                  title={t.draft ? 'Draft — required fields missing (not counted anywhere). Click to complete.' : canEdit ? 'Click to edit' : 'Click to view'}
+                  onContextMenu={(e) => {
+                    e.preventDefault()
+                    setMenu({ task: t, x: e.clientX, y: e.clientY })
+                  }}
+                  title={
+                    t.draft
+                      ? 'Draft — required fields missing (not counted anywhere). Click to complete.'
+                      : canEdit
+                        ? 'Click to edit · right-click for more'
+                        : 'Click to view · right-click for more'
+                  }
                 >
                   <td className="whitespace-nowrap px-3 py-3 text-xs tabular-nums text-faint">{taskNo(t)}</td>
                   {cols.code && <CodeCell code={t.code} />}
@@ -637,15 +710,15 @@ export function TaskList({ seed, embedded = false }: { seed?: URLSearchParams; e
                   )}
                   <td className="px-3 py-3">
                     <div className="flex items-center justify-end gap-1.5">
-                      {t.images?.length ? (
-                        <span
-                          title={`${t.images.length} demo image${t.images.length === 1 ? '' : 's'}`}
-                          className="inline-flex items-center gap-0.5 text-faint"
-                        >
-                          <Images className="h-3.5 w-3.5" />
-                          <span className="text-[11px] tabular-nums">{t.images.length}</span>
-                        </span>
-                      ) : null}
+                      {(() => {
+                        const n = withLooseImages(t.links?.lines ?? [], t.images ?? []).length
+                        return n ? (
+                          <span title={`${n} asset line${n === 1 ? '' : 's'} (FA links / demos)`} className="inline-flex items-center gap-0.5 text-faint">
+                            <Paperclip className="h-3.5 w-3.5" />
+                            <span className="text-[11px] tabular-nums">{n}</span>
+                          </span>
+                        ) : null
+                      })()}
                       <span className="font-semibold text-ink">{t.assetTotal}</span>
                     </div>
                   </td>
@@ -693,9 +766,38 @@ export function TaskList({ seed, embedded = false }: { seed?: URLSearchParams; e
       </Card>
 
       {/* Edit modal — read-only details for signed-out viewers, editable form otherwise */}
+      {menu && <ContextMenu x={menu.x} y={menu.y} groups={menuGroups(menu.task)} onClose={() => setMenu(null)} />}
+      <Modal open={Boolean(viewing)} onClose={() => setViewing(null)} title="Task details" wide>
+        {viewing && (
+          <TaskDetails
+            task={tasks.find((x) => x.id === viewing.id) ?? viewing}
+            onClose={() => setViewing(null)}
+            onEdit={() => {
+              const t = viewing
+              setViewing(null)
+              setEditing(t)
+            }}
+          />
+        )}
+      </Modal>
+      <TaskLogModal task={logTask ? (tasks.find((x) => x.id === logTask.id) ?? logTask) : null} open={Boolean(logTask)} onClose={() => setLogTask(null)} />
+      {quickAdd && (
+        <QuickAddAssetModal
+          key={quickAdd.id}
+          task={quickAdd}
+          onClose={() => setQuickAdd(null)}
+          onOpenFull={() => {
+            const t = tasks.find((x) => x.id === quickAdd.id) ?? quickAdd
+            setQuickAdd(null)
+            setEditAssets(true)
+            setEditing(t)
+          }}
+        />
+      )}
+
       <Modal
         open={Boolean(editing)}
-        onClose={() => setEditing(null)}
+        onClose={closeEditing}
         title={
           <span className="flex items-center gap-2">
             {canEdit ? 'Edit task' : 'Task details'}
@@ -710,11 +812,12 @@ export function TaskList({ seed, embedded = false }: { seed?: URLSearchParams; e
               initial={editing}
               submitLabel="Save changes"
               onSubmit={handleUpdate}
-              onCancel={() => setEditing(null)}
+              onCancel={closeEditing}
               onDelete={() => setDeleting(editing)}
+              initialPanel={editAssets ? 'assets' : undefined}
             />
           ) : (
-            <TaskDetails task={editing} onClose={() => setEditing(null)} />
+            <TaskDetails task={editing} onClose={closeEditing} />
           ))}
       </Modal>
 

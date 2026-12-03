@@ -76,6 +76,12 @@ alter table public.tasks
 alter table public.tasks
   add column if not exists edit_log jsonb not null default '[]'::jsonb;
 
+-- Asset links + showcase videos (idempotent). { assets: [{ id, url, label }],
+-- videos: [{ id, url, provider, videoId, title?, thumb? }] } — LINKS only; the files
+-- themselves stay where they live (SharePoint, YouTube…). Demo IMAGES stay in `images`.
+alter table public.tasks
+  add column if not exists links jsonb not null default '{}'::jsonb;
+
 create index if not exists tasks_created_at_idx on public.tasks (created_at desc);
 create index if not exists tasks_squad_idx      on public.tasks (squad);
 create index if not exists tasks_campaign_idx   on public.tasks (campaign);

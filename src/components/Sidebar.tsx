@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   BookOpen,
+  Clapperboard,
   LayoutDashboard,
   List,
   Plus,
@@ -39,6 +40,7 @@ const NAV: NavItem[] = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/tasks', label: 'Task List', icon: List },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays },
+  { to: '/videos', label: 'Videos Hub', icon: Clapperboard },
   { to: '/help', label: 'Help', icon: BookOpen },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
@@ -71,8 +73,8 @@ export function Sidebar({
   const railOnly = (expandedMd: string) => (collapsed ? '' : expandedMd)
   const hideLabel = collapsed ? 'hidden' : 'hidden md:inline'
 
-  // Help sits at the BOTTOM of the rail; the rest stay grouped up top.
-  const BOTTOM = ['/help']
+  // The Videos Hub and Help sit at the BOTTOM of the rail; the rest stay grouped up top.
+  const BOTTOM = ['/videos', '/help']
   const topNav = nav.filter((item) => !BOTTOM.includes(item.to))
   const bottomNav = nav.filter((item) => BOTTOM.includes(item.to))
 

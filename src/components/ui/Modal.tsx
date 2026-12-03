@@ -70,7 +70,9 @@ export function Modal({ open, onClose, title, children, footer, wide, widthClass
       onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
-        className={`card my-auto w-full ${widthClass ?? (wide ? 'max-w-3xl lg:max-w-[88rem]' : 'max-w-lg')} p-0`}
+        // A wide modal showing a task's Assets panel narrows a little — those rows read
+        // better shorter. (A view the user switched to, not data: no resizing on content.)
+        className={`card my-auto w-full ${widthClass ?? (wide ? 'max-w-3xl lg:max-w-[88rem] lg:has-[.task-assets-panel]:!max-w-6xl' : 'max-w-lg')} p-0`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* min-w-0 on the heading (and shrink-0 on the close button) so a long

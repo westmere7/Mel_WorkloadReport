@@ -100,6 +100,41 @@ export interface TaskImage {
   h: number
 }
 
+/** A demo video, by link (YouTube or Vimeo) — never uploaded. Verified before it can be saved. */
+export interface ShowcaseVideo {
+  id: string
+  /** The link as given (normalised). */
+  url: string
+  provider: 'youtube' | 'vimeo'
+  /** The provider's video id (used for the thumbnail and the embed). */
+  videoId: string
+  /** Title when the provider reported one at verification (Vimeo). */
+  title?: string
+  /** Thumbnail URL the provider reported at verification (Vimeo; YouTube's is derived). */
+  thumb?: string
+}
+
+/**
+ * One deliverable on a task: what it is, where its final artwork (FA) lives, and
+ * the demo material that shows it. A stakeholder looking at the demo always has
+ * the source beside it. The app holds LINKS only — never the artwork itself.
+ */
+export interface AssetLine {
+  id: string
+  name: string
+  /** Final-artwork link (SharePoint, OneDrive, Drive…) — verified http(s); '' = not given yet. */
+  faUrl: string
+  /** Demo images: ids into the task's `images` (the stored files live there). */
+  imageIds: string[]
+  /** Demo videos, by YouTube / Vimeo link. */
+  videos: ShowcaseVideo[]
+}
+
+/** A task's asset lines (stored in `tasks.links`). */
+export interface TaskLinks {
+  lines: AssetLine[]
+}
+
 export interface Task {
   id: string
   /** Requesting team — one of the fixed Squad values. */
@@ -125,8 +160,14 @@ export interface Task {
   half: Half
   /** T-shirt size / effort of the task. */
   size: Size
-  /** Attached images (max 10). Stored in Supabase Storage; empty by default. */
+  /** Uploaded demo images (max 10). Stored in Supabase Storage; asset lines reference them by id. */
   images: TaskImage[]
+  /**
+   * Asset lines — each deliverable's name, FA link and demo images / videos. Absent
+   * on tasks saved before lines existed. ⚠️ A save that omits it leaves the stored
+   * lines untouched (see mappers.taskInputToRow).
+   */
+  links?: TaskLinks
   /** Freeform note — shown on hover in the task list. Optional. */
   note?: string
   /**

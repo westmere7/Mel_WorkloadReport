@@ -267,6 +267,33 @@ function stripEditLog<T extends { edit_log?: unknown }>(row: T): Omit<T, 'edit_l
   return rest
 }
 
+/** Shown when a save carries asset links / showcase videos but the DB has no "links" column yet. */
+const LINKS_MIGRATION_MSG =
+  'Asset lines (FA links, demo videos) need a one-time database update before they can be saved: run supabase/schema.sql (it adds the tasks "links" column), then save again.'
+
+/** True if a Supabase error is complaining about a missing tasks "links" column (pre-migration). */
+function isMissingLinksColumn(err: unknown): boolean {
+  const msg = ((err as { message?: string } | null)?.message ?? '').toLowerCase()
+  return msg.includes('links') && (msg.includes('column') || msg.includes('schema cache'))
+}
+
+/**
+ * Drop the "links" key to retry pre-migration — but ONLY when it's empty. A save that
+ * carries links must fail loudly rather than silently lose them.
+ */
+function stripLinks<T extends { links?: unknown }>(row: T): Omit<T, 'links'> {
+  const l = row.links as { lines?: unknown[] } | null | undefined
+  if ((l?.lines?.length ?? 0) > 0) throw new Error(LINKS_MIGRATION_MSG)
+  const { links: _drop, ...rest } = row
+  return rest
+}
+
+/** Restore variant: the old rows are already deleted, so drop links rather than lose the tasks. */
+function stripLinksAlways<T extends { links?: unknown }>(row: T): Omit<T, 'links'> {
+  const { links: _drop, ...rest } = row
+  return rest
+}
+
 /**
  * Supabase-backed repository. Active automatically when VITE_SUPABASE_URL
  * and VITE_SUPABASE_ANON_KEY are set. Expects the schema in supabase/schema.sql.
@@ -338,6 +365,10 @@ export class SupabaseRepository implements Repository {
       row = stripEditLog(row)
       ;({ data, error } = await getSupabase().from('tasks').insert(row).select('*').single())
     }
+    if (error && isMissingLinksColumn(error)) {
+      row = stripLinks(row)
+      ;({ data, error } = await getSupabase().from('tasks').insert(row).select('*').single())
+    }
     if (error) throw error
     return rowToTask(data)
   }
@@ -379,6 +410,10 @@ export class SupabaseRepository implements Repository {
       rows = rows.map(stripEditLog)
       ;({ data, error } = await getSupabase().from('tasks').insert(rows).select('*'))
     }
+    if (error && isMissingLinksColumn(error)) {
+      rows = rows.map(stripLinks)
+      ;({ data, error } = await getSupabase().from('tasks').insert(rows).select('*'))
+    }
     if (error) throw error
     return (data ?? []).map(rowToTask)
   }
@@ -412,6 +447,10 @@ export class SupabaseRepository implements Repository {
     }
     if (error && isMissingEditLogColumn(error)) {
       row = stripEditLog(row)
+      ;({ data, error } = await getSupabase().from('tasks').update(row).eq('id', id).select('*').single())
+    }
+    if (error && isMissingLinksColumn(error)) {
+      row = stripLinks(row)
       ;({ data, error } = await getSupabase().from('tasks').update(row).eq('id', id).select('*').single())
     }
     if (error) throw error
@@ -449,6 +488,10 @@ export class SupabaseRepository implements Repository {
     }
     if (error && isMissingStarredColumn(error)) {
       rows = rows.map(stripStarred)
+      ;({ error } = await sb.from('tasks').insert(rows))
+    }
+    if (error && isMissingLinksColumn(error)) {
+      rows = rows.map(stripLinksAlways)
       ;({ error } = await sb.from('tasks').insert(rows))
     }
     if (error) throw error

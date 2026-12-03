@@ -1,0 +1,540 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Check, ChevronDown, ChevronsUpDown, ExternalLink, ImagePlus, Loader2, Play, Plus, Trash2, Video, X } from 'lucide-react'
+import type { AssetLine, ShowcaseVideo, TaskImage } from '../types'
+import { MAX_LINES, MAX_VIDEOS_PER_LINE, autoAssetName, checkAssetUrl, duplicateNames, lineIsEmpty, lineProblems, linkHost, makeVideo, newLine, parseVideoUrl, verifyVideo, videoThumb } from '../lib/links'
+import { ACCEPTED_IMAGE_TYPES } from '../lib/image'
+import { cx } from '../lib/format'
+import { faKey } from '../lib/faLinks'
+import { FaLinkInput } from './FaLinkInput'
+import { ReplaceFaDialog } from './ReplaceFaDialog'
+
+// A task's asset lines, edited in place. Each line is one deliverable: its name, its
+// FA (final artwork) link, and its demo — uploaded images and/or YouTube / Vimeo
+// links (videos are never uploaded). The FA link is checked as it's typed; a video
+// only joins a line once its provider confirms it exists. A video link typed but not
+// yet added is reported up (`onPendingChange`) so the form can't save it silently away.
+
+export function AssetLinesEditor({
+  lines,
+  onChange,
+  onRemoveLine,
+  images,
+  supportsImages,
+  imagesLeft,
+  maxImages,
+  uploading,
+  onUpload,
+  onRemoveImage,
+  onOpenImage,
+  onPendingChange,
+  showProblems,
+  taskId,
+}: {
+  lines: AssetLine[]
+  onChange: (next: AssetLine[]) => void
+  /** The task being edited (undefined for a new one) — for shared-FA lookups. */
+  taskId?: string
+  /** Remove a whole line (the form also drops its uploaded images). */
+  onRemoveLine: (lineId: string) => void
+  /** The task's uploaded images — lines reference them by id. */
+  images: TaskImage[]
+  supportsImages: boolean
+  /** Image slots left on the task (uploads in flight included). */
+  imagesLeft: number
+  maxImages: number
+  /** Uploads in flight, per line id. */
+  uploading: Record<string, number>
+  onUpload: (lineId: string, files: FileList) => void
+  onRemoveImage: (lineId: string, imageId: string) => void
+  onOpenImage: (url: string) => void
+  onPendingChange: (pending: boolean) => void
+  /** Highlight missing names / bad links (after a Done or Save attempt). */
+  showProblems: boolean
+}) {
+  const pending = useRef(new Set<string>())
+  const setPending = useCallback(
+    (id: string, on: boolean) => {
+      const had = pending.current.has(id)
+      if (on === had) return
+      if (on) pending.current.add(id)
+      else pending.current.delete(id)
+      onPendingChange(pending.current.size > 0)
+    },
+    [onPendingChange],
+  )
+  const update = (id: string, patch: Partial<AssetLine>) => onChange(lines.map((l) => (l.id === id ? { ...l, ...patch } : l)))
+  const imgById = new Map(images.map((i) => [i.id, i]))
+  // Lines the task already had open collapsed (a one-row summary); new ones open expanded.
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(lines.filter((l) => !lineIsEmpty(l)).map((l) => l.id)))
+  const toggle = (id: string) =>
+    setCollapsed((s) => {
+      const n = new Set(s)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
+  const allCollapsed = lines.length > 0 && lines.every((l) => collapsed.has(l.id))
+  const dupNames = duplicateNames(lines)
+  // "Replace everywhere" for a shared FA link (the FA field offers it).
+  const [replaceFrom, setReplaceFrom] = useState<string | null>(null)
+
+  return (
+    <div className="space-y-3">
+      {replaceFrom && (
+        <ReplaceFaDialog
+          fromUrl={replaceFrom}
+          taskId={taskId}
+          localLines={lines}
+          onApplyLocal={(to) => {
+            const key = faKey(replaceFrom)
+            onChange(lines.map((l) => (faKey(l.faUrl) === key ? { ...l, faUrl: to } : l)))
+          }}
+          onClose={() => setReplaceFrom(null)}
+        />
+      )}
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 pb-1">
+        <div className="min-w-0">
+          <h3 className="flex items-center gap-2 text-lg font-bold text-ink">
+            Assets
+            {lines.length > 0 && (
+              <span className="rounded-full border border-line px-2 py-px text-xs font-semibold text-muted">{lines.length}</span>
+            )}
+          </h3>
+          <p className="mt-0.5 text-xs text-muted">
+            One line per deliverable. Only the <b className="font-semibold text-ink">name</b> is required — add its{' '}
+            <b className="font-semibold text-ink">FA link</b> (where the final artwork lives) and a demo when you have them. Only links
+            are kept, never the artwork.
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
+          {supportsImages && (
+            <span className="text-[11px] text-faint">
+              {maxImages - imagesLeft}/{maxImages} images used
+            </span>
+          )}
+          {lines.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setCollapsed(allCollapsed ? new Set() : new Set(lines.map((l) => l.id)))}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted transition hover:text-ink"
+            >
+              <ChevronsUpDown className="h-3.5 w-3.5" />
+              {allCollapsed ? 'Expand all' : 'Collapse all'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {lines.length === 0 && <p className="rounded-xl bg-subtle px-4 py-3 text-sm text-muted">No asset lines yet.</p>}
+
+      {lines.map((l, i) => (
+        <LineCard
+          key={l.id}
+          index={i}
+          line={l}
+          taskId={taskId}
+          allLines={lines}
+          onReplaceFa={setReplaceFrom}
+          autoName={autoAssetName(lines, i, l.id)}
+          duplicate={dupNames.has(l.name.trim().toLowerCase())}
+          collapsed={collapsed.has(l.id)}
+          onToggle={() => toggle(l.id)}
+          update={(patch) => update(l.id, patch)}
+          onRemove={() => onRemoveLine(l.id)}
+          images={l.imageIds.map((id) => imgById.get(id)).filter((x): x is TaskImage => !!x)}
+          canUpload={supportsImages && imagesLeft > 0}
+          uploadHint={!supportsImages ? 'Image upload needs Supabase' : imagesLeft <= 0 ? `All ${maxImages} image slots on this task are used` : 'Upload demo images'}
+          uploading={uploading[l.id] ?? 0}
+          onUpload={(files) => onUpload(l.id, files)}
+          onRemoveImage={(imgId) => onRemoveImage(l.id, imgId)}
+          onOpenImage={onOpenImage}
+          setPending={setPending}
+          showProblems={showProblems}
+        />
+      ))}
+
+      {lines.length < MAX_LINES && (
+        <button
+          type="button"
+          onClick={() => onChange([...lines, newLine(lines)])}
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-line py-2.5 text-sm font-semibold text-muted transition hover:border-navy-300 hover:text-ink"
+        >
+          <Plus className="h-4 w-4" /> Add asset line
+        </button>
+      )}
+    </div>
+  )
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+/**
+ * A collapsed asset line's one row — the essentials, each usable without opening the
+ * line: the name (click to expand), the FA link (opens the final artwork), the first
+ * few demos (open the image / video) and what the demo holds. Shared by the task form
+ * and the read-only task view.
+ */
+export function LineSummary({
+  line,
+  images,
+  onToggle,
+  onOpenImage,
+}: {
+  line: AssetLine
+  /** This line's images, resolved. */
+  images: TaskImage[]
+  onToggle: () => void
+  onOpenImage: (url: string) => void
+}) {
+  const fa = line.faUrl.trim() ? checkAssetUrl(line.faUrl) : null
+  const SHOW = 4
+  const shownImgs = images.slice(0, SHOW)
+  const shownVids = line.videos.slice(0, Math.max(0, SHOW - shownImgs.length))
+  const more = images.length + line.videos.length - shownImgs.length - shownVids.length
+  const counts = [images.length && plural(images.length, 'image'), line.videos.length && plural(line.videos.length, 'video')].filter(Boolean).join(' · ')
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-3">
+      <button
+        type="button"
+        onClick={onToggle}
+        title="Expand"
+        className={cx('min-w-0 flex-1 truncate py-1 text-left text-sm font-semibold', line.name.trim() ? 'text-ink' : 'italic text-faint')}
+      >
+        {line.name.trim() || 'Untitled asset'}
+      </button>
+      {fa?.ok ? (
+        <a
+          href={fa.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={`Final artwork — ${fa.url}`}
+          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line bg-subtle px-1.5 py-px text-[11px] font-semibold text-ink transition hover:border-brand-300 hover:bg-card"
+        >
+          <span className="text-[10px] font-bold text-muted">FA</span>
+          {linkHost(fa.url)}
+          <ExternalLink className="h-3 w-3 text-muted" />
+        </a>
+      ) : fa ? (
+        <span className="shrink-0 rounded-md border border-rmit-red/40 px-1.5 py-px text-[11px] font-semibold text-rmit-red">FA link invalid</span>
+      ) : (
+        <span className="shrink-0 text-[11px] text-faint">No FA link</span>
+      )}
+      <span className="flex shrink-0 items-center gap-1">
+        {shownImgs.map((img) => (
+          <button key={img.id} type="button" onClick={() => onOpenImage(img.url)} title="View larger" className="shrink-0">
+            <img src={img.url} alt="" loading="lazy" className="h-7 w-7 cursor-zoom-in rounded border border-line object-cover" />
+          </button>
+        ))}
+        {shownVids.map((v) => {
+          const t = videoThumb(v)
+          return (
+            <a
+              key={v.id}
+              href={v.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={v.title ?? `Watch on ${v.provider === 'youtube' ? 'YouTube' : 'Vimeo'}`}
+              className="relative flex h-7 w-12 shrink-0 items-center justify-center overflow-hidden rounded border border-line bg-black/80 text-white"
+            >
+              {t && <img src={t} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />}
+              <Play className="relative h-3 w-3 fill-current drop-shadow" />
+            </a>
+          )
+        })}
+        {more > 0 && <span className="text-[11px] font-semibold text-muted">+{more}</span>}
+        <span className="ml-1 w-[7.5rem] truncate text-[11px] text-muted" title={counts || 'No demo'}>
+          {counts || 'No demo'}
+        </span>
+      </span>
+    </div>
+  )
+}
+
+function LineCard({
+  index,
+  line,
+  taskId,
+  allLines,
+  onReplaceFa,
+  autoName,
+  duplicate,
+  collapsed,
+  onToggle,
+  update,
+  onRemove,
+  images,
+  canUpload,
+  uploadHint,
+  uploading,
+  onUpload,
+  onRemoveImage,
+  onOpenImage,
+  setPending,
+  showProblems,
+}: {
+  index: number
+  line: AssetLine
+  taskId?: string
+  /** Every line of the task as it stands in the form (for shared-FA lookups). */
+  allLines: AssetLine[]
+  onReplaceFa: (url: string) => void
+  /** The "Asset n" name this line falls back to when its name is cleared. */
+  autoName: string
+  /** Another line on the task has the same name. */
+  duplicate: boolean
+  collapsed: boolean
+  onToggle: () => void
+  update: (patch: Partial<AssetLine>) => void
+  onRemove: () => void
+  images: TaskImage[]
+  canUpload: boolean
+  uploadHint: string
+  uploading: number
+  onUpload: (files: FileList) => void
+  onRemoveImage: (imageId: string) => void
+  onOpenImage: (url: string) => void
+  /** Stable (parent useCallback) — keyed by line id so the effects below don't re-run each render. */
+  setPending: (lineId: string, on: boolean) => void
+  showProblems: boolean
+}) {
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [videoOpen, setVideoOpen] = useState(false)
+  const [vUrl, setVUrl] = useState('')
+  const [vErr, setVErr] = useState<string | null>(null)
+  const [checking, setChecking] = useState(false)
+
+  const lineId = line.id
+  useEffect(() => setPending(lineId, vUrl.trim().length > 0 || checking), [lineId, vUrl, checking, setPending])
+  useEffect(() => () => setPending(lineId, false), [lineId, setPending])
+
+  const fa = line.faUrl.trim() ? checkAssetUrl(line.faUrl) : null
+  const nameMissing = showProblems && !line.name.trim() && !lineIsEmpty(line)
+  const parsed = vUrl.trim() ? parseVideoUrl(vUrl) : null
+  const videosFull = line.videos.length >= MAX_VIDEOS_PER_LINE
+  // Never fold away something that needs attention: a flagged problem, or a video link mid-entry.
+  const mustShow = (showProblems && lineProblems([line]).length > 0) || duplicate || vUrl.trim().length > 0 || checking
+  const open = !collapsed || mustShow
+
+  const addVideo = async () => {
+    const p = parseVideoUrl(vUrl)
+    if (!p.ok) return setVErr(p.reason)
+    if (line.videos.some((v) => v.provider === p.provider && v.videoId === p.videoId)) return setVErr('That video is already on this line.')
+    setChecking(true)
+    setVErr(null)
+    const res = await verifyVideo(p)
+    setChecking(false)
+    if (!res.ok) return setVErr(res.reason)
+    update({ videos: [...line.videos, makeVideo(p, { title: res.title, thumb: res.thumb })] })
+    setVUrl('')
+    setVideoOpen(false)
+  }
+  const removeVideo = (v: ShowcaseVideo) => update({ videos: line.videos.filter((x) => x.id !== v.id) })
+
+  // The line's two actions, always at the end of its first row — boxed so they read as buttons.
+  const iconBtn = (big: boolean) =>
+    cx('flex shrink-0 items-center justify-center rounded-md text-muted transition hover:bg-card hover:text-ink', big ? 'h-[42px] w-8' : 'h-8 w-8')
+  // Adding demo material is the line's main action — these two stand out from the inputs.
+  const demoBtn =
+    'inline-flex h-[42px] shrink-0 items-center gap-1.5 rounded-xl border border-navy-100 bg-navy-50 px-3 text-xs font-semibold text-rmit-navy transition hover:border-navy-300 hover:bg-navy-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/20 dark:bg-white/10 dark:text-white dark:hover:bg-white/20'
+  const demoCount = images.length + line.videos.length
+  const numberBadge = (
+    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line bg-card text-[11px] font-bold text-muted">
+      {index + 1}
+    </span>
+  )
+  const chevron = (big: boolean) => (
+    <button
+      type="button"
+      onClick={onToggle}
+      disabled={mustShow}
+      aria-expanded={open}
+      title={mustShow ? 'Fix this line before collapsing it' : open ? 'Collapse' : 'Expand'}
+      className={cx(iconBtn(big), 'disabled:cursor-not-allowed disabled:opacity-40')}
+    >
+      <ChevronDown className={cx('h-4 w-4 transition-transform', !open && '-rotate-90')} />
+    </button>
+  )
+  const removeBtn = (big: boolean) => (
+    <button
+      type="button"
+      onClick={onRemove}
+      title="Remove this line (and its demo images)"
+      className={cx(iconBtn(big), 'hover:text-rmit-red')}
+    >
+      <Trash2 className="h-4 w-4" />
+    </button>
+  )
+  return (
+    // The line sits on a tinted panel so its white / dark inputs read as fields inside it,
+    // not as more of the same surface.
+    <div className={cx('rounded-xl border border-line bg-subtle', open ? 'p-3' : 'px-3 py-1.5')}>
+      {/* Collapsed: one summary row — click it to open the line. */}
+      {!open && (
+        <div className="flex min-w-0 items-center gap-2">
+          {numberBadge}
+          <LineSummary line={line} images={images} onToggle={onToggle} onOpenImage={onOpenImage} />
+          <div className="flex shrink-0 items-center gap-0.5">
+            {chevron(false)}
+            {removeBtn(false)}
+          </div>
+        </div>
+      )}
+
+      {/* Expanded (kept mounted while collapsed, so a half-typed video link survives). */}
+      <div className={cx(!open && 'hidden')}>
+      {/* Name · FA link · Image / Video link · collapse · remove */}
+      <div className="flex items-start gap-2">
+        <span className="mt-[9px]">{numberBadge}</span>
+        <input
+          value={line.name}
+          onChange={(e) => update({ name: e.target.value })}
+          // Cleared and left empty → back to its automatic "Asset n" name.
+          onBlur={() => {
+            if (!line.name.trim()) update({ name: autoName })
+          }}
+          placeholder={autoName}
+          aria-label="Asset name"
+          className={cx('input w-36 shrink-0 font-semibold sm:w-52', (nameMissing || duplicate) && 'border-rmit-red')}
+        />
+        <div className="min-w-0 flex-1">
+          <FaLinkInput
+            value={line.faUrl}
+            onChange={(faUrl) => update({ faUrl })}
+            taskId={taskId}
+            localLines={allLines}
+            lineId={line.id}
+            onReplaceEverywhere={fa?.ok ? () => onReplaceFa(fa.url) : undefined}
+          />
+        </div>
+        <button type="button" disabled={!canUpload} onClick={() => fileRef.current?.click()} title={uploadHint} className={demoBtn}>
+          <ImagePlus className="h-4 w-4" />
+          <span className="hidden md:inline">Image</span>
+        </button>
+        <button
+          type="button"
+          disabled={videosFull || videoOpen}
+          onClick={() => setVideoOpen(true)}
+          title={videosFull ? `Up to ${MAX_VIDEOS_PER_LINE} videos per line` : "Add a YouTube or Vimeo link (videos aren't uploaded)"}
+          className={demoBtn}
+        >
+          <Video className="h-4 w-4" />
+          <span className="hidden md:inline">Video link</span>
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept={ACCEPTED_IMAGE_TYPES}
+          multiple
+          hidden
+          onChange={(e) => {
+            if (e.target.files) onUpload(e.target.files)
+            e.target.value = ''
+          }}
+        />
+        <div className="flex shrink-0 items-center gap-0.5">
+          {chevron(true)}
+          {removeBtn(true)}
+        </div>
+      </div>
+      {nameMissing && <p className="ml-8 mt-1 text-[11px] font-medium text-rmit-red">Give this line a name.</p>}
+      {duplicate && <p className="ml-8 mt-1 text-[11px] font-medium text-rmit-red">Another line on this task already has this name.</p>}
+
+      {/* Demo: the images + videos on this line (added with the buttons above). */}
+      {demoCount + uploading > 0 && (
+      <div className="ml-8 mt-2.5 flex flex-wrap items-center gap-2">
+        <span className="mr-1 text-[10px] font-bold uppercase tracking-wide text-muted">Demo</span>
+        {images.map((img) => (
+          <div key={img.id} className="group relative h-14 w-14 overflow-hidden rounded-lg border border-line bg-subtle">
+            <img src={img.url} alt="" loading="lazy" onClick={() => onOpenImage(img.url)} className="h-full w-full cursor-zoom-in object-cover" />
+            <button
+              type="button"
+              onClick={() => onRemoveImage(img.id)}
+              title="Remove image"
+              className="absolute right-0.5 top-0.5 rounded bg-black/55 p-0.5 text-white opacity-0 transition hover:bg-black/75 group-hover:opacity-100"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        ))}
+        {Array.from({ length: uploading }).map((_, i) => (
+          <div key={`up-${i}`} className="flex h-14 w-14 items-center justify-center rounded-lg border border-line bg-subtle">
+            <Loader2 className="h-4 w-4 animate-spin text-muted" />
+          </div>
+        ))}
+        {line.videos.map((v) => {
+          const thumb = videoThumb(v)
+          return (
+            <div key={v.id} className="group relative h-14 w-[100px] overflow-hidden rounded-lg border border-line bg-black/80">
+              <a href={v.url} target="_blank" rel="noopener noreferrer" title={v.title ?? v.url} className="block h-full w-full">
+                {thumb && <img src={thumb} alt="" loading="lazy" className="h-full w-full object-cover" />}
+                <span className="absolute inset-0 flex items-center justify-center">
+                  <span className="rounded-full bg-black/60 p-1 text-white">
+                    <Play className="h-3 w-3 fill-current" />
+                  </span>
+                </span>
+              </a>
+              <button
+                type="button"
+                onClick={() => removeVideo(v)}
+                title="Remove video"
+                className="absolute right-0.5 top-0.5 rounded bg-black/55 p-0.5 text-white opacity-0 transition hover:bg-black/75 group-hover:opacity-100"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          )
+        })}
+      </div>
+      )}
+
+      {videoOpen && (
+        <div className="ml-8 mt-2 space-y-1">
+          <div className="flex flex-wrap gap-2">
+            <input
+              autoFocus
+              value={vUrl}
+              onChange={(e) => {
+                setVUrl(e.target.value)
+                setVErr(null)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  void addVideo()
+                }
+              }}
+              placeholder="YouTube or Vimeo link — https://youtu.be/…"
+              aria-label="Video link"
+              className={cx('input min-w-[14rem] flex-1 py-1.5 text-sm', parsed && !parsed.ok && 'border-rmit-red')}
+            />
+            <button type="button" onClick={() => void addVideo()} disabled={!parsed?.ok || checking} className="btn-primary shrink-0 py-1.5 text-sm disabled:opacity-40">
+              {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+              {checking ? 'Checking…' : 'Check & add'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setVUrl('')
+                setVErr(null)
+                setVideoOpen(false)
+              }}
+              title="Cancel"
+              className="shrink-0 rounded-md p-1.5 text-muted transition hover:bg-subtle hover:text-ink"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          {(vErr || parsed) && (
+            <p className={cx('text-[11px] font-medium', vErr || (parsed && !parsed.ok) ? 'text-rmit-red' : 'text-muted')}>
+              {vErr ??
+                (parsed && !parsed.ok
+                  ? parsed.reason
+                  : `${parsed?.ok && parsed.provider === 'vimeo' ? 'Vimeo' : 'YouTube'} video — it will be checked before it's added.`)}
+            </p>
+          )}
+        </div>
+      )}
+      </div>
+    </div>
+  )
+}

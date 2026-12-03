@@ -1,12 +1,14 @@
 import { useState } from 'react'
-import { CalendarClock, Star } from 'lucide-react'
+import { CalendarClock, ChevronDown, ChevronsUpDown, ExternalLink, Play, Star } from 'lucide-react'
+import { LineSummary } from './TaskAssetsEditors'
+import { linkHost, videoThumb, withLooseImages } from '../lib/links'
 import { Badge, toneForLabel } from './ui/Badge'
 import { ImageLightbox } from './ui/ImageLightbox'
 import { MondayWorkloadButton } from './MondayWorkloadButton'
 import { useStore } from '../data/store'
 import { SIZE_TONE, SIZE_DESCRIPTIONS, functionColor, legacyOwnerName, withFallback } from '../constants'
 import { cx, formatDate } from '../lib/format'
-import type { FunctionEntry, Task } from '../types'
+import type { FunctionEntry, Task, TaskImage } from '../types'
 
 /** Human-readable span between two ISO dates (inclusive), or null if unavailable. */
 function formatDuration(startISO: string | null, endISO: string | null): string | null {
@@ -42,6 +44,18 @@ export function TaskDetails({
   const [lightbox, setLightbox] = useState<string | null>(null)
 
   const duration = formatDuration(task.startDate, task.endDate)
+  // Asset lines as shown — images a task had before lines existed appear as one "Demo images" line.
+  const assetLines = withLooseImages(task.links?.lines ?? [], task.images ?? [])
+  const imgById = new Map((task.images ?? []).map((i) => [i.id, i]))
+  const [folded, setFolded] = useState<Set<string>>(() => new Set())
+  const toggleFold = (id: string) =>
+    setFolded((s) => {
+      const n = new Set(s)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
+  const allFolded = assetLines.length > 0 && assetLines.every((l) => folded.has(l.id))
 
   // Per-function workload slices. A task with `functionData` shows one card per
   // recording function (in tab order, orphans last); a LEGACY task (no slices)
@@ -207,29 +221,103 @@ export function TaskDetails({
         </div>
       ) : null}
 
-      {/* Demo images */}
-      {task.images?.length ? (
+      {/* Assets — one row per deliverable: its name, the FA (final artwork) link, and
+          the demo beside it, so whoever watches the demo can always reach the source. */}
+      {assetLines.length ? (
         <div>
-          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">
-            Demo images ({task.images.length})
-          </p>
-          <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
-            {task.images.map((img) => (
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Assets ({assetLines.length})</p>
+            {assetLines.length > 1 && (
               <button
-                key={img.id}
                 type="button"
-                onClick={() => setLightbox(img.url)}
-                title="View larger"
-                className="group relative aspect-square overflow-hidden rounded-lg border border-line bg-subtle"
+                onClick={() => setFolded(allFolded ? new Set() : new Set(assetLines.map((l) => l.id)))}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted transition hover:text-ink"
               >
-                <img
-                  src={img.url}
-                  alt=""
-                  loading="lazy"
-                  className="h-full w-full cursor-zoom-in object-cover transition group-hover:scale-105"
-                />
+                <ChevronsUpDown className="h-3.5 w-3.5" />
+                {allFolded ? 'Expand all' : 'Collapse all'}
               </button>
-            ))}
+            )}
+          </div>
+          <div className="divide-y divide-line rounded-lg border border-line">
+            {assetLines.map((l) =>
+              folded.has(l.id) ? (
+                // Collapsed: name, FA link, first demos and what the demo holds — all still clickable.
+                <div key={l.id} className="flex items-center gap-1 py-1 pl-3 pr-1.5">
+                  <LineSummary
+                    line={l}
+                    images={l.imageIds.map((id) => imgById.get(id)).filter((x): x is TaskImage => !!x)}
+                    onToggle={() => toggleFold(l.id)}
+                    onOpenImage={setLightbox}
+                  />
+                  <FoldButton open={false} onClick={() => toggleFold(l.id)} />
+                </div>
+              ) : (
+              <div key={l.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2 pl-3 pr-1.5">
+                <button
+                  type="button"
+                  onClick={() => toggleFold(l.id)}
+                  title="Collapse"
+                  className="min-w-0 flex-1 truncate text-left text-sm font-semibold text-ink"
+                >
+                  {l.name || 'Untitled asset'}
+                </button>
+                {l.faUrl ? (
+                  <a
+                    href={l.faUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={`Final artwork — ${l.faUrl}`}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-line bg-subtle px-2 py-0.5 text-xs font-semibold text-ink transition hover:border-brand-300 hover:bg-card"
+                  >
+                    <span className="text-[10px] font-bold text-muted">FA</span>
+                    {linkHost(l.faUrl)}
+                    <ExternalLink className="h-3 w-3 text-muted" />
+                  </a>
+                ) : (
+                  <span className="shrink-0 text-[11px] text-faint">No FA link</span>
+                )}
+                <FoldButton open onClick={() => toggleFold(l.id)} />
+                {(l.imageIds.length > 0 || l.videos.length > 0) && (
+                  <div className="flex w-full flex-wrap gap-1.5">
+                    {l.imageIds.map((id) => {
+                      const img = imgById.get(id)
+                      return img ? (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setLightbox(img.url)}
+                          title="View larger"
+                          className="group relative h-14 w-14 overflow-hidden rounded-md border border-line bg-subtle"
+                        >
+                          <img src={img.url} alt="" loading="lazy" className="h-full w-full cursor-zoom-in object-cover transition group-hover:scale-105" />
+                        </button>
+                      ) : null
+                    })}
+                    {l.videos.map((v) => {
+                      const thumb = videoThumb(v)
+                      return (
+                        <a
+                          key={v.id}
+                          href={v.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={v.title ?? `Watch on ${v.provider === 'youtube' ? 'YouTube' : 'Vimeo'}`}
+                          className="group relative h-14 w-[100px] overflow-hidden rounded-md border border-line bg-black/80"
+                        >
+                          {thumb && <img src={thumb} alt="" loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" />}
+                          <span className="absolute inset-0 flex items-center justify-center">
+                            <span className="rounded-full bg-black/60 p-1 text-white">
+                              <Play className="h-3 w-3 fill-current" />
+                            </span>
+                          </span>
+                        </a>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+              ),
+            )}
           </div>
         </div>
       ) : null}
@@ -252,6 +340,20 @@ export function TaskDetails({
       )}
       {lightbox && <ImageLightbox src={lightbox} onClose={() => setLightbox(null)} />}
     </div>
+  )
+}
+
+function FoldButton({ open, onClick }: { open: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-expanded={open}
+      title={open ? 'Collapse' : 'Expand'}
+      className="shrink-0 rounded-md p-1 text-muted transition hover:bg-subtle hover:text-ink"
+    >
+      <ChevronDown className={cx('h-4 w-4 transition-transform', !open && '-rotate-90')} />
+    </button>
   )
 }
 

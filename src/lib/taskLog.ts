@@ -1,4 +1,5 @@
 import type { AssetBreakdown, FunctionEntry, Task, TaskInput, TaskLogEntry } from '../types'
+import { linesSignature } from './links'
 
 /**
  * Per-task edit log helpers. The log is a `TaskLogEntry[]` stored ON the task
@@ -141,6 +142,15 @@ export function diffTask(prev: Task, next: TaskInput): string[] {
   if (prevImgs.length !== nextImgs.length) out.push(`Demo images: ${prevImgs.length} → ${nextImgs.length}`)
   else if (prevImgs.map((i) => i.id).join('|') !== nextImgs.map((i) => i.id).join('|'))
     out.push('Demo images updated')
+
+  // Asset lines — only when the save carries them (a save that leaves them out keeps
+  // the stored ones, so it isn't a change).
+  if (next.links !== undefined) {
+    const pl = prev.links?.lines ?? []
+    const nl = next.links.lines
+    if (pl.length !== nl.length) out.push(`Asset lines: ${pl.length} → ${nl.length}`)
+    else if (linesSignature(pl).join('\n') !== linesSignature(nl).join('\n')) out.push('Asset lines updated')
+  }
 
   if (show(prev.mondayUrl) !== show(next.mondayUrl))
     out.push(next.mondayUrl ? 'monday.com link updated' : 'monday.com link removed')

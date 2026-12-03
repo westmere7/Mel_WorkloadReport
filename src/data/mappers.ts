@@ -1,6 +1,7 @@
-import type { AssetBreakdown, FunctionData, Half, Size, Squad, Task, TaskImage, TaskInput, TaskLogEntry } from '../types'
+import type { AssetBreakdown, FunctionData, Half, Size, Squad, Task, TaskImage, TaskInput, TaskLinks, TaskLogEntry } from '../types'
 import { normalizeBreakdown, normalizeFunctionData } from '../constants'
 import { normalizeTaskLog } from '../lib/taskLog'
+import { normalizeLinks } from '../lib/links'
 
 /** Shape of a row in the Supabase `tasks` table (snake_case columns). */
 export interface TaskRow {
@@ -19,6 +20,8 @@ export interface TaskRow {
   size: string | null
   note: string | null
   images: TaskImage[] | null
+  /** Asset links + showcase videos (jsonb); absent before the `links` migration. */
+  links?: TaskLinks | null
   /** Per-function workload slices; null for legacy rows (pre-functions). */
   function_data: FunctionData | null
   /** Draft flag — saved with only a name; excluded from the dashboard. */
@@ -51,6 +54,7 @@ export function rowToTask(row: TaskRow): Task {
     half: (row.half as Half) ?? 'H1',
     size: (row.size as Size) ?? 'M',
     images: Array.isArray(row.images) ? row.images : [],
+    links: normalizeLinks(row.links),
     note: row.note ?? '',
     functionData: normalizeFunctionData(row.function_data),
     draft: row.draft === true,
@@ -91,6 +95,9 @@ export function taskInputToRow(input: TaskInput): Omit<TaskRow, 'id' | 'created_
     half: input.half,
     size: input.size,
     images: input.images ?? [],
+    // ⚠️ Only when the save carries links: callers that build a partial input (CSV
+    // merge, monday sync) must never wipe a task's links by leaving them out.
+    ...(input.links !== undefined ? { links: input.links } : {}),
     note: input.note ?? '',
     function_data: input.functionData ?? null,
     draft: input.draft === true,

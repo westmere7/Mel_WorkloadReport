@@ -1545,3 +1545,49 @@ The dashboard's **Asset mix** and **Work type mix** donuts were replaced by ONE 
   centre, which is the hole — hover a point on the path (`getPointAtLength`) instead.
 - Lab pages `/lab/demand` (Squads demand alternatives) and `/lab/side` (15 candidate panels)
   are LOCAL ONLY, like `/lab/mix` — uncommitted, routes not in the release.
+
+## 31. Asset lines, shared FA links, task-list context menu, Videos Hub ⚠️ v0.16.0
+
+- **Asset lines** (`tasks.links` jsonb `{ lines: AssetLine[] }`, `types.ts`): one line per
+  deliverable — `name` (required, unique per task, auto "Asset n"), `faUrl` (final-artwork
+  link, optional, must pass `checkAssetUrl`), `imageIds` (into the task's existing `images`
+  — storage + orphan cleanup unchanged) and `videos` (YouTube / Vimeo only, verified before
+  adding: YouTube via the thumbnail's natural width, Vimeo via its CORS oEmbed). Helpers in
+  `lib/links.ts` (`normalizeLinks` also reads the short-lived `{assets, videos}` shape;
+  `withLooseImages` shows images on no line as a "Demo images" line with a fixed id, so
+  opening an old task is never "dirty").
+  - ⚠️ `taskInputToRow` includes `links` ONLY when the input carries it — partial-input
+    callers (CSV merge, monday sync) never wipe lines. Pre-migration strip-and-retry guards in
+    `supabaseRepository` (a save WITH lines throws a clear message). **Migration APPLIED
+    2026-12-03** via the Supabase CLI (`supabase/migrations/20261203000000_task_asset_lines.sql`).
+  - Editor: `components/TaskAssetsEditors.tsx` (collapsible lines, `LineSummary` shared with
+    `TaskDetails`). The task form's Assets panel saves ON ITS OWN (`saveAssets`: built on the
+    task's CURRENT stored values; the saved task becomes the form's `baseline`, so a later
+    "Save changes" neither sees assets as dirty nor warns "changed elsewhere"). Typed-but-
+    unadded video links and bad lines block Done / Save. The monday "Assets tab" footer icon
+    is hidden (`SHOW_ASSETS_TAB_LINK = false`, code kept).
+- **Shared FA links** (`lib/faLinks.ts`, `components/FaLinkInput.tsx`): lines still store
+  plain URLs; the field suggests links used on this task's other lines, then other tasks
+  (search matches decoded URLs, task and asset names), shows "Shared with …", and
+  `ReplaceFaDialog` re-points a link everywhere (other tasks saved immediately through
+  `updateTask`, so their logs record it; the open task in the form).
+- **Task List right-click menu** (`components/ui/ContextMenu.tsx`): Edit / View details ·
+  Add asset… (`QuickAddAsset.tsx` — name, FA link via `FaLinkInput`, a video checked live) /
+  Assets (opens the form on the panel via `initialPanel`) · Star, only this campaign / squad
+  · copy code / name, monday · history · delete. Focus goes to the MENU on open (a focused
+  first item looks pre-selected); focus styles are `focus-visible` only.
+- **GCMC Videos Hub** (`/videos`, `pages/VideosHub.tsx`): a standalone public route OUTSIDE
+  the app shell (store only; own floating sidebar with categories, recently watched (per
+  browser), theme switch; linked from the app sidebar above Help). Real entries = YouTube
+  videos on asset lines (`lib/hubVideos.ts`); `SHOW_DEMO_VIDEOS = true` adds 46 RMIT
+  channel videos + the GCMC showreel from `data/demoVideos.ts` (categories / FA folders made
+  up). Read-only.
+  - YouTube with its interface off (`components/hub/YtPlayer.tsx`, IFrame API, nocookie
+    host, pointer-events none, captions unloaded). YouTube draws its title / pause / logo for
+    ~3 s of EVERY playback (verified on a bare embed) and redraws it all on RESUME — so
+    players are never paused-then-resumed (re-mount instead), and they render at 5120 px and
+    are scaled down + cropped, which pushes the chrome out of view and shrinks the centre
+    pause button to a speck. Embeds stream at most the video's own top quality (1080p for
+    these — checked at 1280–5120 px), so the large render costs no bandwidth. The full view
+    (`VideoDetail`) uses YouTube's NORMAL player with controls, per the user.
+  - Videos stream from YouTube; Vercel only serves the app bundle.

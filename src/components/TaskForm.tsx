@@ -3,14 +3,15 @@ import {
   AlertTriangle,
   ArrowLeft,
   CalendarClock,
+  Check,
   ChevronDown,
   ChevronUp,
   ExternalLink,
   EyeOff,
   History,
-  ImagePlus,
   ListChecks,
   Loader2,
+  Paperclip,
   Plus,
   RotateCcw,
   Sparkles,
@@ -18,7 +19,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import type { AssetBreakdown, FunctionConfig, FunctionData, Half, Size, Squad, Task, TaskImage, TaskInput } from '../types'
+import type { AssetBreakdown, FunctionConfig, FunctionData, Half, Size, Squad, Task, TaskImage, TaskInput, AssetLine } from '../types'
+import { cleanLines, lineIsEmpty, lineProblems, linesSignature, normalizeLinks, withLooseImages } from '../lib/links'
+import { AssetLinesEditor } from './TaskAssetsEditors'
 import {
   SIZES,
   SIZE_DESCRIPTIONS,
@@ -39,7 +42,7 @@ import { MondayWorkloadButton } from './MondayWorkloadButton'
 import { ImageLightbox } from './ui/ImageLightbox'
 import { addDaysISO, cx, todayISO, toMessage } from '../lib/format'
 import { diffTask } from '../lib/taskLog'
-import { compressToWebP, ACCEPTED_IMAGE_TYPES } from '../lib/image'
+import { compressToWebP } from '../lib/image'
 import { deriveHalf, parseTaskCode, type ParsedCode } from '../lib/taskCode'
 import { assetsTabUrl, isMondayLookupEnabled, resolvePeopleFromMonday, searchMonday, type MondayHit } from '../lib/monday'
 
@@ -59,6 +62,8 @@ interface TaskFormProps {
    * so the header's immediate toggle isn't clobbered on save.
    */
   starred?: boolean
+  /** Open straight on the Assets panel (the task list's right-click "Assets"). */
+  initialPanel?: 'assets'
 }
 
 function sumBreakdown(b: AssetBreakdown): number {
@@ -157,6 +162,10 @@ function legacyFunctionData(task: Task, functions: FunctionConfig[]): FunctionDa
  * sorted multi-selects). Comparing two signatures tells us whether anything
  * actually changed — used to keep "Save changes" disabled until it did.
  */
+/** Footer shortcut to the monday "Assets tab" — off since the task's own Assets button
+ *  took that name. Flip to bring it back; the code below is kept intact. */
+const SHOW_ASSETS_TAB_LINK = false
+
 function taskSignature(f: {
   squad: string
   campaign: string
@@ -171,6 +180,7 @@ function taskSignature(f: {
   size: Size
   note: string
   images: string[]
+  lines: AssetLine[]
   functionData: FunctionData
   mondayUrl?: string
 }): string {
@@ -191,6 +201,7 @@ function taskSignature(f: {
     size: f.size,
     note: f.note.trim(),
     images: [...f.images].sort(),
+    assetLines: linesSignature(f.lines),
     functions: functionDataSignature(f.functionData),
     mondayUrl: (f.mondayUrl ?? '').trim(),
   })
@@ -1187,8 +1198,11 @@ function Section({
   )
 }
 
-export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, onOpenExisting, starred: starredProp }: TaskFormProps) {
-  const { settings, tasks, supportsImages, uploadImage, deleteImage, saveSettings } = useStore()
+export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, onOpenExisting, starred: starredProp, initialPanel }: TaskFormProps) {
+  const { settings, tasks, supportsImages, uploadImage, deleteImage, saveSettings, updateTask } = useStore()
+  // What this form compares against: the task as opened, or as last saved from the
+  // Assets panel (which commits on its own — see saveAssets).
+  const [baseline, setBaseline] = useState<Task | undefined>(initial)
 
   // Editable lists always include the reserved "Others" fallback as an option.
   // (Work/asset type options are per-function — computed on each tab below.)
@@ -1391,7 +1405,69 @@ export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, o
   const [images, setImages] = useState<TaskImage[]>(initial?.images ?? [])
   const [uploading, setUploading] = useState(0)
   const [imgError, setImgError] = useState<string | null>(null)
-  const [imagesOpen, setImagesOpen] = useState(false) // show the Demo (images) sub-panel
+  // Asset lines — name, FA link, demo images / videos per deliverable (see lib/links).
+  // Images a task already had on no line show up as one "Demo images" line.
+  const [lines, setLines] = useState<AssetLine[]>(() => withLooseImages(normalizeLinks(initial?.links).lines, initial?.images ?? []))
+  const [assetsOpen, setAssetsOpen] = useState(initialPanel === 'assets') // the Assets sub-panel
+  const [uploadingByLine, setUploadingByLine] = useState<Record<string, number>>({})
+  // A video link typed on some line but not yet added — blocks leaving the panel and saving.
+  const [linksPending, setLinksPending] = useState(false)
+  // Highlight missing names / bad FA links once the user has tried to leave or save.
+  const [showLineProblems, setShowLineProblems] = useState(false)
+  const lineIssues = lineProblems(lines)
+  const PENDING_MSG = 'A video link is typed but not added yet — add it (or clear the box) first.'
+  const closeAssets = () => {
+    if (linksPending || lineIssues.length) return setShowLineProblems(true)
+    setShowLineProblems(false)
+    setImgError(null)
+    setAssetsOpen(false)
+  }
+  const assetLineCount = lines.filter((l) => !lineIsEmpty(l)).length
+  const hasAssets = assetLineCount > 0
+
+  // ── Save assets on their own ────────────────────────────────────
+  // An existing task's Assets panel commits its lines + images straight away, built on
+  // the task's CURRENT stored values — so the rest of the form (saved or not) is left
+  // exactly as it is. The saved task then becomes this form's baseline, so a later
+  // "Save changes" neither sees the assets as unsaved nor warns they "changed elsewhere".
+  const assetSig = (ls: AssetLine[], imgIds: string[]) => JSON.stringify([linesSignature(cleanLines(ls)), [...imgIds].sort()])
+  const baselineAssetSig = useMemo(
+    () => (baseline ? assetSig(withLooseImages(normalizeLinks(baseline.links).lines, baseline.images ?? []), (baseline.images ?? []).map((i) => i.id)) : ''),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [baseline],
+  )
+  const assetsDirty = Boolean(baseline) && assetSig(lines, images.map((i) => i.id)) !== baselineAssetSig
+  const [assetSaving, setAssetSaving] = useState(false)
+  const [assetSaved, setAssetSaved] = useState(false)
+  const [assetErr, setAssetErr] = useState<string | null>(null)
+  const saveAssets = async () => {
+    if (!baseline) return
+    if (linksPending || lineIssues.length) return setShowLineProblems(true)
+    const live = tasks.find((t) => t.id === baseline.id) ?? baseline
+    const { id, createdAt: _c, updatedAt: _u, createdBy: _b, ...rest } = live
+    const savedLines = cleanLines(lines)
+    setAssetSaving(true)
+    setAssetErr(null)
+    try {
+      const saved = await updateTask(id, { ...rest, images, links: { lines: savedLines } })
+      // Images dropped before this save are gone for good now; start fresh bookkeeping.
+      const keep = new Set(images.map((i) => i.id))
+      purge([...initialIds.current, ...sessionIds.current].filter((x) => !keep.has(x)))
+      initialIds.current = keep
+      sessionIds.current = new Set()
+      setBaseline(saved)
+      setLines(withLooseImages(savedLines, images))
+      setShowLineProblems(false)
+      setAssetSaved(true)
+    } catch (e) {
+      setAssetErr(toMessage(e))
+    } finally {
+      setAssetSaving(false)
+    }
+  }
+  useEffect(() => {
+    if (assetsDirty) setAssetSaved(false)
+  }, [assetsDirty])
   const [logOpen, setLogOpen] = useState(false) // per-task edit-log panel (existing tasks)
   // "Hide unused" — narrow each per-function picker to what this task actually
   // uses (selected work types / assets with a count), rather than every option
@@ -1418,14 +1494,11 @@ export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, o
   // Image bookkeeping for orphan cleanup. `sessionIds` = everything uploaded in
   // this form session; `initialIds` = what the task already had. Storage deletes
   // are deferred to save/cancel so cancelling truly discards all changes.
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const sessionIds = useRef<Set<string>>(new Set())
   const initialIds = useRef<Set<string>>(new Set((initial?.images ?? []).map((i) => i.id)))
   const imagesRef = useRef<TaskImage[]>(images)
   imagesRef.current = images
   const finalized = useRef(false) // true once save/cancel has reconciled deletions
-
-  const canAddImages = images.length + uploading < MAX_IMAGES
 
   const handleResetForm = () => {
     setCode('')
@@ -1445,6 +1518,7 @@ export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, o
     setHalfTouched(false)
     setMondayUrl('')
     setImages([])
+    setLines([])
     setFnDrafts(() => {
       const drafts: Record<string, FnDraft> = {}
       for (const f of functionConfigs) {
@@ -1458,12 +1532,22 @@ export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, o
     setAttempted(false)
   }
 
-  const addFiles = async (files: FileList) => {
+  // Upload demo images onto one asset line. Images only — videos are never uploaded
+  // (they go in as YouTube / Vimeo links).
+  const addFiles = async (files: FileList, lineId: string) => {
     setImgError(null)
+    const all = Array.from(files)
+    const videos = all.filter((f) => f.type.startsWith('video/'))
+    const imgs = all.filter((f) => f.type.startsWith('image/'))
+    if (videos.length) setImgError('Videos can’t be uploaded — add them as a YouTube or Vimeo link instead.')
+    else if (imgs.length < all.length) setImgError('Only images (PNG, JPG, WebP, GIF) can be uploaded.')
     const remaining = MAX_IMAGES - images.length - uploading
-    const chosen = Array.from(files).slice(0, Math.max(0, remaining))
+    if (imgs.length > remaining) setImgError(`A task holds up to ${MAX_IMAGES} demo images — ${Math.max(0, remaining)} slot${remaining === 1 ? '' : 's'} left.`)
+    const chosen = imgs.slice(0, Math.max(0, remaining))
     if (chosen.length === 0) return
+    const bump = (d: number) => setUploadingByLine((m) => ({ ...m, [lineId]: Math.max(0, (m[lineId] ?? 0) + d) }))
     setUploading((n) => n + chosen.length)
+    bump(chosen.length)
     await Promise.all(
       chosen.map(async (file) => {
         try {
@@ -1471,17 +1555,28 @@ export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, o
           const img = await uploadImage(blob, width, height)
           sessionIds.current.add(img.id)
           setImages((prev) => [...prev, img])
+          setLines((ls) => ls.map((l) => (l.id === lineId ? { ...l, imageIds: [...l.imageIds, img.id] } : l)))
         } catch (e) {
           setImgError(toMessage(e))
         } finally {
           setUploading((n) => n - 1)
+          bump(-1)
         }
       }),
     )
   }
 
   // Removing only drops it from the form; the storage delete happens on save.
-  const removeImage = (id: string) => setImages((prev) => prev.filter((i) => i.id !== id))
+  const removeImage = (lineId: string, id: string) => {
+    setImages((prev) => prev.filter((i) => i.id !== id))
+    setLines((ls) => ls.map((l) => (l.id === lineId ? { ...l, imageIds: l.imageIds.filter((x) => x !== id) } : l)))
+  }
+  // A removed line takes its uploaded images with it (deleted from storage on save).
+  const removeLine = (lineId: string) => {
+    const drop = new Set(lines.find((l) => l.id === lineId)?.imageIds ?? [])
+    if (drop.size) setImages((prev) => prev.filter((i) => !drop.has(i.id)))
+    setLines((ls) => ls.filter((l) => l.id !== lineId))
+  }
 
   // Fire-and-forget storage deletes (best-effort; never blocks the UI).
   const purge = (ids: Iterable<string>) => {
@@ -1706,28 +1801,29 @@ export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, o
   // from the loaded task. (New tasks have no baseline, so they're always "dirty".)
   const initialSig = useMemo(
     () =>
-      initial
+      baseline
         ? taskSignature({
-            squad: initial.squad,
-            campaign: initial.campaign,
-            code: initial.code,
-            name: initial.name,
-            types: initial.types,
-            people: initial.people,
-            assetBreakdown: initial.assetBreakdown,
-            startDate: initial.startDate ?? null,
-            endDate: initial.endDate ?? null,
-            half: initial.half,
-            size: initial.size,
-            note: initial.note ?? '',
-            images: (initial.images ?? []).map((i) => i.id),
+            squad: baseline.squad,
+            campaign: baseline.campaign,
+            code: baseline.code,
+            name: baseline.name,
+            types: baseline.types,
+            people: baseline.people,
+            assetBreakdown: baseline.assetBreakdown,
+            startDate: baseline.startDate ?? null,
+            endDate: baseline.endDate ?? null,
+            half: baseline.half,
+            size: baseline.size,
+            note: baseline.note ?? '',
+            images: (baseline.images ?? []).map((i) => i.id),
+            lines: withLooseImages(normalizeLinks(baseline.links).lines, baseline.images ?? []),
             // A legacy task's slice-equivalent matches the seeded form state, so
             // simply opening it is never "dirty".
-            functionData: initial.functionData ?? legacyFunctionData(initial, settings.functions),
-            mondayUrl: initial.mondayUrl,
+            functionData: baseline.functionData ?? legacyFunctionData(baseline, settings.functions),
+            mondayUrl: baseline.mondayUrl,
           })
         : null,
-    [initial, settings.functions],
+    [baseline, settings.functions],
   )
   const dirty =
     !initial ||
@@ -1745,12 +1841,20 @@ export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, o
       size,
       note,
       images: images.map((i) => i.id),
+      lines,
       functionData: draftsToFunctionData(fnDrafts),
       mondayUrl,
     }) !== initialSig
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    // Never save while a video link sits typed-but-unchecked, or an asset line is
+    // nameless / has a broken FA link — not even as a draft.
+    if (linksPending || lineIssues.length) {
+      setShowLineProblems(true)
+      setErrors([...(linksPending ? [PENDING_MSG] : []), ...lineIssues.map((p) => `Assets — ${p}`)])
+      return
+    }
     const errs = validate()
     // Incomplete but named (and the code, if any, is clean) → save as a DRAFT:
     // lands in the task list (faded) but contributes nothing to the dashboard.
@@ -1766,10 +1870,10 @@ export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, o
     // or another editor)? Saving would silently put the old values back — say so
     // first; a second Save overwrites deliberately. (Starring is ignored: the
     // header star saves on its own while the form is open.)
-    if (initial && !overwriteOk) {
-      const live = tasks.find((t) => t.id === initial.id)
+    if (baseline && !overwriteOk) {
+      const live = tasks.find((t) => t.id === baseline.id)
       const elsewhere =
-        live && live.updatedAt !== initial.updatedAt ? diffTask(initial, { ...live, starred: initial.starred }) : []
+        live && live.updatedAt !== baseline.updatedAt ? diffTask(baseline, { ...live, starred: baseline.starred }) : []
       if (elsewhere.length) {
         setOverwriteOk(true)
         setErrors([
@@ -1804,6 +1908,7 @@ export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, o
         size,
         note: note.trim(),
         images,
+        links: { lines: cleanLines(lines) },
         functionData: draftsToFunctionData(fnDrafts),
         // Completing a draft and saving normally clears the flag automatically.
         draft: asDraft,
@@ -1822,91 +1927,76 @@ export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, o
 
   return (
     <form onSubmit={handleSubmit} className="task-form space-y-5">
-      {imagesOpen ? (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={() => setImagesOpen(false)}
-              className="inline-flex items-center gap-1.5 text-sm font-bold text-ink transition hover:text-rmit-red"
-            >
-              <ArrowLeft className="h-4 w-4" /> Back to task
-            </button>
-            {supportsImages && (
-              <span className="rounded-full border border-line px-2.5 py-0.5 text-xs font-semibold text-ink">
-                {images.length}/{MAX_IMAGES}
-              </span>
-            )}
-          </div>
-          {!supportsImages ? (
-            <p className="rounded-xl bg-subtle p-4 text-sm text-muted">
-              Image upload requires Supabase — connect a project to enable it.
-            </p>
-          ) : (
-            <>
-              <p className="text-xs text-muted">
-                Attach up to {MAX_IMAGES} demo images. Click one to view it larger.
-              </p>
-              <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
-                {images.map((img) => (
-                  <div
-                    key={img.id}
-                    className="group relative aspect-square overflow-hidden rounded-xl border border-line bg-subtle"
-                  >
-                    <img
-                      src={img.url}
-                      alt=""
-                      loading="lazy"
-                      onClick={() => setLightbox(img.url)}
-                      className="h-full w-full cursor-zoom-in object-cover"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => removeImage(img.id)}
-                      title="Remove image"
-                      className="absolute right-1 top-1 rounded-lg bg-black/55 p-1 text-white opacity-0 transition hover:bg-black/75 group-hover:opacity-100"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+      {assetsOpen ? (
+        // `task-assets-panel` lets the surrounding Modal narrow itself (see ui/Modal).
+        <div className="task-assets-panel space-y-4">
+          <button
+            type="button"
+            onClick={closeAssets}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted transition hover:text-ink"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Back to task
+          </button>
+          {showLineProblems && (lineIssues.length > 0 || linksPending) && (
+            <div className="rounded-xl border border-brand-200 bg-brand-50 px-4 py-2.5 text-sm text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300">
+              <ul className="list-disc space-y-0.5 pl-4">
+                {linksPending && <li>{PENDING_MSG}</li>}
+                {lineIssues.map((p) => (
+                  <li key={p}>{p}</li>
                 ))}
-                {Array.from({ length: uploading }).map((_, i) => (
-                  <div
-                    key={`uploading-${i}`}
-                    className="flex aspect-square items-center justify-center rounded-xl border border-line bg-subtle"
-                  >
-                    <Loader2 className="h-5 w-5 animate-spin text-muted" />
-                  </div>
-                ))}
-                {canAddImages && (
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line text-muted transition hover:border-navy-300 hover:text-ink"
-                  >
-                    <ImagePlus className="h-6 w-6" />
-                    <span className="text-xs font-medium">Add</span>
-                  </button>
-                )}
-              </div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept={ACCEPTED_IMAGE_TYPES}
-                multiple
-                hidden
-                onChange={(e) => {
-                  if (e.target.files) void addFiles(e.target.files)
-                  e.target.value = ''
-                }}
-              />
-              {imgError && <p className="text-sm font-medium text-rmit-red">{imgError}</p>}
-            </>
+              </ul>
+            </div>
           )}
-          <div className="flex justify-end border-t border-line pt-4">
-            <button type="button" className="btn-primary" onClick={() => setImagesOpen(false)}>
-              Done
-            </button>
+          {imgError && <p className="text-sm font-medium text-rmit-red">{imgError}</p>}
+          <AssetLinesEditor
+            lines={lines}
+            onChange={setLines}
+            onRemoveLine={removeLine}
+            images={images}
+            supportsImages={supportsImages}
+            imagesLeft={Math.max(0, MAX_IMAGES - images.length - uploading)}
+            maxImages={MAX_IMAGES}
+            uploading={uploadingByLine}
+            onUpload={(lineId, files) => void addFiles(files, lineId)}
+            onRemoveImage={removeImage}
+            onOpenImage={setLightbox}
+            onPendingChange={setLinksPending}
+            showProblems={showLineProblems}
+            taskId={initial?.id}
+          />
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
+            {/* An existing task saves its assets right here; a new one with the task. */}
+            <p
+              className={cx(
+                'mr-auto text-xs font-medium',
+                assetErr ? 'text-rmit-red' : assetsDirty ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400',
+              )}
+            >
+              {!baseline
+                ? <span className="font-normal text-muted">Assets are saved with the new task.</span>
+                : assetErr ?? (assetsDirty ? 'Unsaved asset changes' : assetSaved ? '✓ Assets saved' : '')}
+            </p>
+            {baseline ? (
+              <>
+                <button type="button" className="btn-outline" onClick={closeAssets}>
+                  Back to task
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary disabled:opacity-40"
+                  onClick={() => void saveAssets()}
+                  disabled={!assetsDirty || assetSaving || uploading > 0}
+                  title={uploading > 0 ? 'Wait for the uploads to finish' : undefined}
+                >
+                  {assetSaving && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {assetSaving ? 'Saving…' : 'Save assets'}
+                </button>
+              </>
+            ) : (
+              <button type="button" className="btn-primary" onClick={closeAssets}>
+                Done
+              </button>
+            )}
           </div>
         </div>
       ) : (
@@ -2589,18 +2679,25 @@ export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, o
 
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3 pt-2">
         <div className="flex items-center gap-2">
-          {/* Demo images are task-level (not per-function) — they live down here. */}
+          {/* Asset lines (name · FA link · demo) are task-level, not per-function. */}
           <button
             type="button"
-            onClick={() => setImagesOpen(true)}
-            title="Attach demo images to this task"
+            onClick={() => setAssetsOpen(true)}
+            title={
+              hasAssets
+                ? `${assetLineCount} asset line${assetLineCount === 1 ? '' : 's'}`
+                : 'List this task’s assets — name, FA link and demo images / videos'
+            }
             className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-subtle px-2.5 py-1 text-xs font-semibold text-muted transition hover:bg-card hover:text-ink"
           >
-            <ImagePlus className="h-3.5 w-3.5" />
-            Demo Images
-            {images.length > 0 && (
-              <span className="rounded-full bg-faint px-1.5 text-[10px] font-bold leading-4 text-white">
-                {images.length}
+            <Paperclip className="h-3.5 w-3.5" />
+            Assets
+            {hasAssets && (
+              <span
+                aria-label="Has assets"
+                className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-500 text-white"
+              >
+                <Check className="h-2.5 w-2.5" strokeWidth={3.5} />
               </span>
             )}
           </button>
@@ -2622,7 +2719,8 @@ export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, o
               <img src="/monday.svg" alt="Monday.com" className="h-4 w-4 grayscale" />
             </span>
           )}
-          {assetsTabUrl(mondayUrl, initial?.id) ? (
+          {/* Hidden (code kept): the monday "Assets tab" shortcut clashed with the Assets button. */}
+          {!SHOW_ASSETS_TAB_LINK ? null : assetsTabUrl(mondayUrl, initial?.id) ? (
             <a
               href={assetsTabUrl(mondayUrl, initial?.id)!}
               target="_blank"

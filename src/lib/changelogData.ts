@@ -26,6 +26,33 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.16.0',
+    date: '2026-12-03',
+    title: 'Assets and the Videos Hub',
+    notes: [
+      {
+        kind: 'new',
+        text: 'Assets on every task: one line per deliverable with its name, its FA (final artwork) link to where the files live, and a demo — uploaded images or a YouTube / Vimeo link (videos are never uploaded). Only the name is required. Links are checked before they can be saved, and videos are confirmed with YouTube or Vimeo. The Assets panel saves on its own, lines fold to one row, and a green tick on the Assets button shows the task has some.',
+      },
+      {
+        kind: 'new',
+        text: 'Shared FA folders: the FA field offers links already used on this task and on others, says where a link is shared, and "Replace everywhere" re-points a moved folder on every asset that uses it.',
+      },
+      {
+        kind: 'new',
+        text: 'Right-click a task in the list for quick actions: add an asset in a small dialog, open its assets, star it, show only its campaign or squad, copy its code or name, see its history, or delete it.',
+      },
+      {
+        kind: 'new',
+        text: 'GCMC Videos Hub (in the sidebar, above Help): the team’s videos in one place for stakeholders — a featured video playing at the top, rows by category, previews on hover, and each video’s FA link one click away. In light and dark. It shows demo videos from RMIT’s YouTube channel for now.',
+      },
+      {
+        kind: 'improved',
+        text: 'Task details lists each asset with its FA link and demo, and the edit log records asset changes.',
+      },
+    ],
+  },
+  {
     version: '0.15.0',
     date: '2026-12-03',
     title: 'Day by day',
