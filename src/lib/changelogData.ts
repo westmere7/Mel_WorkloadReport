@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.17.2',
+    date: '2026-12-04',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'Videos Hub: while the videos load, the page shows placeholder shapes (cover, rows, menu) instead of saying there are no videos yet.',
+      },
+    ],
+  },
+  {
     version: '0.17.1',
     date: '2026-12-04',
     notes: [

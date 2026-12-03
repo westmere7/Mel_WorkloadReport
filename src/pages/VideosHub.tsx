@@ -235,7 +235,7 @@ export function VideosHubPage() {
   const step = (d: 1 | -1) => setFeatIdx((i) => (i + d + featured.length) % Math.max(1, featured.length))
 
   // Categories in Settings order (only those with videos); a video counts in each of its categories.
-  const { settings } = useStore()
+  const { settings, loading } = useStore()
   const categoryIcon = (name: string) =>
     settings.videoCategories?.find((c) => c.name === name)?.icon ?? (name === UNCATEGORISED ? 'category' : 'movie')
   const categories = useMemo(() => {
@@ -383,7 +383,7 @@ export function VideosHubPage() {
           <SideItem
             icon={LayoutGrid}
             label={filterMode === 'time' ? 'All time' : 'All'}
-            count={videos.length}
+            count={loading && !videos.length ? undefined : videos.length}
             active={!inSettings && !category && !timeRange && !q}
             collapsed={!menuOpen}
             onClick={goHome}
@@ -424,6 +424,7 @@ export function VideosHubPage() {
                 )}
               </div>
             ))}
+          {filterMode === 'category' && loading && !videos.length && <SideSkeleton collapsed={!menuOpen} />}
           {filterMode === 'category' && categories.map((c) => (
             <SideItem
               key={c.name}
@@ -589,6 +590,7 @@ export function VideosHubPage() {
           </div>
 
           {/* ── Featured card ── (taken down while a video is open, restarted fresh after — see YtPlayer) */}
+          {!cover && loading && <CoverSkeleton />}
           {cover && (
             <section className="relative mt-5 h-[clamp(340px,54vh,580px)] overflow-hidden rounded-3xl bg-black text-white">
               {open ? (
@@ -680,7 +682,11 @@ export function VideosHubPage() {
 
           {/* ── Rows (browsing) or a grid (a category / search) ── */}
           {videos.length === 0 ? (
-            <p className="mt-10 text-center text-sm text-muted">No videos yet — add YouTube links to tasks’ asset lines and they’ll appear here.</p>
+            loading ? (
+              <RowsSkeleton />
+            ) : (
+              <p className="mt-10 text-center text-sm text-muted">No videos yet — add YouTube links to tasks’ asset lines and they’ll appear here.</p>
+            )
           ) : gridMode ? (
             <section className="mt-9">
               <h3 className="text-2xl font-semibold tracking-tight">
@@ -928,6 +934,57 @@ function useDragScroll(ref: React.RefObject<HTMLDivElement>) {
     // Images and links would otherwise start the browser's own drag-and-drop.
     onDragStart: (e: React.DragEvent) => e.preventDefault(),
   }
+}
+
+/** Loading placeholders — the same shapes and sizes as the real cover, rows and menu,
+ *  so nothing jumps when the videos arrive. */
+const SKEL = 'animate-pulse rounded-full bg-navy-100 dark:bg-line'
+
+function CoverSkeleton() {
+  return (
+    <div aria-hidden className="relative mt-5 h-[clamp(340px,54vh,580px)] animate-pulse overflow-hidden rounded-3xl bg-navy-50 dark:bg-subtle">
+      <div className="absolute inset-y-0 left-0 flex w-full max-w-2xl flex-col justify-end gap-4 p-7 sm:p-11">
+        <span className="h-7 w-44 rounded-full bg-navy-100 dark:bg-line" />
+        <span className="h-10 w-4/5 rounded-xl bg-navy-100 dark:bg-line" />
+        <span className="h-4 w-56 rounded-full bg-navy-100 dark:bg-line" />
+        <span className="mt-4 h-11 w-32 rounded-full bg-navy-100 dark:bg-line" />
+      </div>
+    </div>
+  )
+}
+
+function RowsSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Loading videos" className="mt-8 space-y-12">
+      {[0, 1].map((r) => (
+        <section key={r} className="[--cw:300px] sm:[--cw:340px] xl:[--cw:380px] [@media(min-width:1900px)]:[--cw:420px]">
+          <span className={cx(SKEL, 'ml-1 block h-7 w-40 rounded-lg')} />
+          <div className="mt-1 flex gap-7 overflow-hidden px-1 py-4">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div key={i} className="w-[var(--cw)] shrink-0">
+                <div className="aspect-video animate-pulse rounded-[1.6rem] bg-navy-50 dark:bg-subtle" />
+                <span className={cx(SKEL, 'mt-4 block h-4 w-3/4')} />
+                <span className={cx(SKEL, 'mt-2 block h-3 w-1/3')} />
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  )
+}
+
+function SideSkeleton({ collapsed }: { collapsed: boolean }) {
+  return (
+    <div aria-hidden className="flex flex-col gap-1.5">
+      {[0, 1, 2, 3, 4, 5].map((i) => (
+        <div key={i} className={cx('flex items-center gap-3.5 px-4 py-3', collapsed && 'justify-center')}>
+          <span className="h-5 w-5 shrink-0 animate-pulse rounded-md bg-navy-100 dark:bg-line" />
+          {!collapsed && <span className={cx(SKEL, 'h-3.5')} style={{ width: `${55 + ((i * 17) % 35)}%` }} />}
+        </div>
+      ))}
+    </div>
+  )
 }
 
 function ArrowBtn({ side, onClick }: { side: 'left' | 'right'; onClick: () => void }) {
