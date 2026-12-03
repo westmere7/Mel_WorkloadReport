@@ -52,7 +52,7 @@ export function VideoDetail({ video, all, onSwitch, onClose }: { video: HubVideo
         className="relative flex max-h-full w-full flex-col overflow-hidden rounded-2xl bg-black text-ink shadow-2xl lg:w-[min(100%,calc((100vh-2.5rem)*16/9+420px))] lg:flex-row"
       >
         {/* ── The video ── */}
-        <div className="flex min-w-0 flex-1 items-center bg-black">
+        <div className="flex min-w-0 flex-none items-center bg-black lg:flex-1">
           <div className="relative aspect-video w-full bg-black">
             <iframe
               key={video.key}
@@ -69,9 +69,20 @@ export function VideoDetail({ video, all, onSwitch, onClose }: { video: HubVideo
         {/* `contain: size` (desktop): the panel never sets the dialog's height — the video does;
             a long "Also in this folder" / "More like this" list scrolls inside instead. */}
         {/* The dialog itself is black (no border): the video's rounded edges meet black, never a light fringe. */}
-        <aside className="flex min-h-0 shrink-0 flex-col gap-8 overflow-y-auto bg-card px-9 py-7 lg:w-[420px] lg:px-10 lg:py-8 lg:[contain:size]">
-          {/* The hub's lockup, level with the close button. */}
-          <HubLockup variant={brand} className="h-9 pr-12" />
+        <aside className="flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto bg-card px-6 pb-6 lg:w-[420px] lg:flex-none lg:px-10 lg:pb-8 lg:[contain:size]">
+          {/* Header: the hub's lockup + close. Sticky, so on a phone (panel under the video,
+              scrolling) the close button never scrolls away — and it's never over the player. */}
+          <div className="sticky top-0 z-10 -mx-6 flex items-center gap-3 bg-card px-6 pb-1 pt-5 lg:-mx-10 lg:px-10 lg:pt-8">
+            <HubLockup variant={brand} className="min-w-0 h-9" />
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-subtle text-muted transition hover:text-ink"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
 
           {/* 1 · What it is: category, title, description. */}
           <div>
@@ -168,14 +179,6 @@ export function VideoDetail({ video, all, onSwitch, onClose }: { video: HubVideo
           <HubTaskModal taskId={taskOpen ? task.id : null} onClose={() => setTaskOpen(false)} />
         )}
 
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close"
-          className="absolute right-7 top-7 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-subtle text-muted transition hover:text-ink lg:right-8 lg:top-8"
-        >
-          <X className="h-5 w-5" />
-        </button>
       </div>
     </div>,
     document.body,

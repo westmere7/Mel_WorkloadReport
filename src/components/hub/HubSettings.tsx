@@ -59,7 +59,7 @@ export function HubSettings({ videos, onOpenVideo, onOpenTask }: { videos: HubVi
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8 pb-10 pt-2">
+    <div className="mx-auto max-w-6xl space-y-8 pb-28 pt-2 md:pb-10">
       <header>
         <h1 className="font-display text-[2rem] font-bold leading-tight">Videos Hub settings</h1>
         <p className="mt-1.5 text-sm text-muted">
@@ -68,7 +68,7 @@ export function HubSettings({ videos, onOpenVideo, onOpenTask }: { videos: HubVi
       </header>
 
       {/* ── Add a video ── */}
-      <section className="rounded-3xl bg-card p-6 ring-1 ring-line sm:p-7">
+      <section className="rounded-3xl bg-card p-5 ring-1 ring-line sm:p-7">
         <h2 className="text-base font-bold">Add a video</h2>
         <p className="mt-0.5 text-xs text-muted">A YouTube link (public or unlisted). It shows in the hub straight away.</p>
         <div className="mt-5">
@@ -78,7 +78,7 @@ export function HubSettings({ videos, onOpenVideo, onOpenTask }: { videos: HubVi
 
       {/* ── Every video in the hub ── */}
       <section className="rounded-3xl bg-card ring-1 ring-line">
-        <div className="flex flex-wrap items-center gap-3 border-b border-line px-6 py-4 sm:px-7">
+        <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-4 sm:px-7">
           <h2 className="mr-auto text-base font-bold">
             All videos <span className="ml-1 font-semibold text-faint">{videos.length}</span>
           </h2>
@@ -114,7 +114,66 @@ export function HubSettings({ videos, onOpenVideo, onOpenTask }: { videos: HubVi
         </div>
         {error && <p className="px-7 pt-3 text-sm font-medium text-rmit-red">{error}</p>}
 
-        <div className="overflow-x-auto">
+        {/* Phones: one card per video (the table needs ~860px). */}
+        <ul className="divide-y divide-line md:hidden">
+          {rows.map((v) => {
+            const own = v.standaloneId ? hubVideos.find((h) => h.id === v.standaloneId) : undefined
+            return (
+              <li key={v.key} className="flex items-start gap-3 px-5 py-4">
+                <button type="button" onClick={() => onOpenVideo(v)} aria-label={`Watch ${v.title}`} className="shrink-0">
+                  <img src={ytPoster(v.videoId)} alt="" loading="lazy" className="h-[54px] w-24 rounded-lg object-cover" />
+                </button>
+                <div className="min-w-0 flex-1">
+                  <button type="button" onClick={() => onOpenVideo(v)} className="line-clamp-2 text-left text-sm font-semibold">
+                    {v.title}
+                  </button>
+                  <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
+                    <span>{formatDate(v.date)}</span>
+                    <span className="text-faint">·</span>
+                    {v.taskId ? (
+                      <button type="button" onClick={() => onOpenTask(v.taskId!)} className="max-w-full truncate underline decoration-line underline-offset-2">
+                        {v.taskName}
+                      </button>
+                    ) : (
+                      <span>Added here{own?.addedBy ? ` · ${own.addedBy}` : ''}</span>
+                    )}
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-1">
+                    {v.categories.map((c) => (
+                      <span key={c} className="inline-flex items-center gap-1 rounded-full bg-subtle py-0.5 pl-1.5 pr-2 text-[11px] font-medium text-muted">
+                        <MIcon name={iconFor(c)} size={13} />
+                        {c}
+                      </span>
+                    ))}
+                    {v.faUrl && (
+                      <a href={v.faUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full bg-subtle px-2 py-0.5 text-[11px] font-medium text-muted">
+                        FA · {linkHost(v.faUrl)}
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+                {own && (
+                  <div className="flex shrink-0 flex-col gap-1">
+                    <button type="button" onClick={() => setEditing(own)} aria-label={`Edit ${v.title}`} className="rounded-md p-1.5 text-muted transition hover:bg-subtle hover:text-ink">
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button type="button" onClick={() => setRemoving(own)} aria-label={`Remove ${v.title}`} className="rounded-md p-1.5 text-muted transition hover:bg-subtle hover:text-rmit-red">
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+              </li>
+            )
+          })}
+          {rows.length === 0 && (
+            <li className="px-5 py-10 text-center text-sm text-muted">
+              {videos.length ? 'Nothing matches.' : 'No videos yet — add one above, or put a YouTube link on a task’s asset line.'}
+            </li>
+          )}
+        </ul>
+
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[860px] text-left text-sm">
             <thead>
               <tr className="whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.12em] text-faint">

@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.17.4',
+    date: '2026-12-04',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'Videos Hub on phones: the cover’s controls no longer cover the title, the video’s details scroll under the player with the close button always at hand, Settings is in the bottom dock, and its video list shows as cards.',
+      },
+    ],
+  },
+  {
     version: '0.17.3',
     date: '2026-12-04',
     notes: [

@@ -604,7 +604,7 @@ export function VideosHubPage() {
               <button type="button" onClick={() => openVideo(cover)} aria-label={`Watch ${cover.title}`} className="absolute inset-0 cursor-pointer" />
 
               {/* Text lets clicks through to the cover; its buttons take their own. */}
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex max-w-2xl flex-col justify-end p-7 sm:p-11">
+              <div className="pointer-events-none absolute inset-y-0 left-0 flex max-w-2xl flex-col justify-end p-5 sm:p-11">
                 {/* Badge: white Material icons — featured, then the video's category. */}
                 <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-white/15 py-1.5 pl-2.5 pr-3.5 text-xs font-semibold text-white backdrop-blur">
                   <MIcon name="auto_awesome" size={16} fill />
@@ -614,7 +614,7 @@ export function VideosHubPage() {
                   {cover.category}
                   {cover.demo && <span className="text-white/55">· Demo</span>}
                 </span>
-                <h2 className="mt-5 line-clamp-3 font-display text-[2.1rem] font-bold leading-[1.12] drop-shadow-lg sm:text-[2.75rem]">{cover.title}</h2>
+                <h2 className="mt-4 line-clamp-3 font-display text-[1.6rem] font-bold leading-[1.12] drop-shadow-lg sm:mt-5 sm:text-[2.75rem]">{cover.title}</h2>
                 <p className="mt-4 flex flex-wrap items-center gap-x-2.5 text-sm text-white/75">
                   {[formatDate(cover.date), cover.campaign, cover.squad].filter(Boolean).map((b, i) => (
                     <span key={i} className="flex items-center gap-2">
@@ -624,11 +624,11 @@ export function VideosHubPage() {
                   ))}
                 </p>
                 {cover.description && <p className="mt-3 line-clamp-2 max-w-lg text-[15px] leading-relaxed text-white/80 [@media(max-height:760px)]:hidden">{cover.description}</p>}
-                <div className="pointer-events-auto mt-7 flex flex-wrap items-center gap-3">
+                <div className="pointer-events-auto mt-5 flex flex-wrap items-center gap-2 sm:mt-7 sm:gap-3">
                   <button
                     type="button"
                     onClick={() => openVideo(cover)}
-                    className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-bold text-[#0b0b22] transition hover:bg-white/85"
+                    className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-[13px] font-bold text-[#0b0b22] transition hover:bg-white/85 sm:px-5 sm:py-2.5 sm:text-sm"
                   >
                     <Play className="h-4 w-4 fill-current" /> Watch
                   </button>
@@ -638,7 +638,7 @@ export function VideosHubPage() {
                       target="_blank"
                       rel="noopener noreferrer"
                       title={cover.faUrl}
-                      className="inline-flex items-center gap-2 rounded-full bg-white/15 px-5 py-2.5 text-sm font-semibold backdrop-blur transition hover:bg-white/25"
+                      className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-2 text-[13px] font-semibold backdrop-blur transition hover:bg-white/25 sm:px-5 sm:py-2.5 sm:text-sm"
                     >
                       <FolderOpen className="h-4 w-4" /> Open FA folder
                     </a>
@@ -648,7 +648,7 @@ export function VideosHubPage() {
                     onClick={() => setCoverMuted((m) => !m)}
                     title={coverMuted ? 'Sound on' : 'Sound off'}
                     aria-label={coverMuted ? 'Sound on' : 'Sound off'}
-                    className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 backdrop-blur transition hover:bg-white/25"
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 backdrop-blur transition hover:bg-white/25 sm:h-10 sm:w-10"
                   >
                     {coverMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
                   </button>
@@ -657,23 +657,25 @@ export function VideosHubPage() {
 
               {/* Step through the featured set. */}
               {featured.length > 1 && (
-                <div className="absolute right-5 top-1/2 flex -translate-y-1/2 flex-col items-center gap-2">
+                <div className="absolute right-4 top-4 flex items-center gap-2 sm:right-5 sm:top-1/2 sm:-translate-y-1/2 sm:flex-col">
                   <RoundBtn onClick={() => step(-1)} title="Previous featured video">
-                    <ChevronUp className="h-4 w-4" />
+                    <ChevronLeft className="h-4 w-4 sm:hidden" />
+                    <ChevronUp className="hidden h-4 w-4 sm:block" />
                   </RoundBtn>
-                  <div className="flex flex-col items-center gap-1 py-1">
+                  <div className="flex items-center gap-1 px-1 sm:flex-col sm:px-0 sm:py-1">
                     {featured.map((v, i) => (
                       <button
                         key={v.key}
                         type="button"
                         onClick={() => setFeatIdx(i)}
                         aria-label={`Featured ${i + 1}: ${v.title}`}
-                        className={cx('w-1.5 rounded-full transition-all', i === featIdx ? 'h-5 bg-white' : 'h-1.5 bg-white/40 hover:bg-white/70')}
+                        className={cx('rounded-full transition-all', i === featIdx ? 'h-1.5 w-5 bg-white sm:h-5 sm:w-1.5' : 'h-1.5 w-1.5 bg-white/40 hover:bg-white/70')}
                       />
                     ))}
                   </div>
                   <RoundBtn onClick={() => step(1)} title="Next featured video">
-                    <ChevronDown className="h-4 w-4" />
+                    <ChevronRight className="h-4 w-4 sm:hidden" />
+                    <ChevronDown className="hidden h-4 w-4 sm:block" />
                   </RoundBtn>
                 </div>
               )}
@@ -730,12 +732,21 @@ export function VideosHubPage() {
 
       {/* Phones: a floating dock in place of the sidebar. */}
       <nav className="fixed inset-x-0 bottom-4 z-30 mx-auto flex w-fit items-center gap-1 rounded-full bg-[#0b0b22] p-1.5 shadow-xl md:hidden">
-        <DockBtn active={!category && !q} label="All videos" onClick={goHome}>
+        <DockBtn active={!inSettings && !category && !q} label="All videos" onClick={goHome}>
           <LayoutGrid className="h-5 w-5" />
         </DockBtn>
         <DockBtn label="Search" onClick={() => searchRef.current?.focus()}>
           <Search className="h-5 w-5" />
         </DockBtn>
+        {canEdit && (
+          <Link
+            to="/videos/settings"
+            aria-label="Settings"
+            className={cx('flex h-11 w-11 items-center justify-center rounded-full transition', inSettings ? 'bg-white/15 text-white' : 'text-white/70 hover:text-white')}
+          >
+            <Settings className="h-5 w-5" />
+          </Link>
+        )}
         <DockBtn label="Theme" onClick={toggleTheme}>
           {theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
         </DockBtn>
