@@ -361,7 +361,7 @@ export function VideosHubPage() {
                   className={cx(
                     'inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-semibold transition',
                     // Flat: no frame or shadow — the active one is just a soft fill.
-                    filterMode === m ? 'bg-subtle text-ink' : 'text-faint hover:text-ink',
+                    filterMode === m ? 'bg-line text-ink' : 'text-faint hover:text-ink',
                   )}
                 >
                   {m === 'category' ? <Tags className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
@@ -682,8 +682,8 @@ export function VideosHubPage() {
           {videos.length === 0 ? (
             <p className="mt-10 text-center text-sm text-muted">No videos yet — add YouTube links to tasks’ asset lines and they’ll appear here.</p>
           ) : gridMode ? (
-            <section className="mt-7">
-              <h3 className="text-xl font-bold">
+            <section className="mt-9">
+              <h3 className="text-2xl font-semibold tracking-tight">
                 {activeLabel ?? 'Search'}
                 <span className="ml-2 text-sm font-medium text-muted">
                   {filtered.length} video{filtered.length === 1 ? '' : 's'}
@@ -691,7 +691,7 @@ export function VideosHubPage() {
                 </span>
               </h3>
               {filtered.length ? (
-                <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-x-5 gap-y-6">
+                <div className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(340px,1fr))] gap-x-7 gap-y-10">
                   {filtered.map((v) => (
                     <VideoCard key={v.key} v={v} onOpen={openVideo} fluid />
                   ))}
@@ -701,7 +701,7 @@ export function VideosHubPage() {
               )}
             </section>
           ) : (
-            <div className="mt-3 space-y-2">
+            <div className="mt-8 space-y-12">
               <Row title="Latest" videos={videos.slice(0, LATEST_COUNT)} onOpen={openVideo} />
               {categories.map((c) => (
                 <Row key={c.name} title={c.name} videos={videos.filter((v) => v.categories.includes(c.name)).sort(byDate)} onOpen={openVideo} onSeeAll={() => setCategory(c.name)} />
@@ -841,20 +841,22 @@ function Row({ title, videos, onOpen, onSeeAll }: { title: string; videos: HubVi
     setEdges({ start: el.scrollLeft <= 4, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 4 })
   }
   useEffect(update, [videos])
+  const drag = useDragScroll(ref)
   const scroll = (dir: 1 | -1) => ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.85, behavior: 'smooth' })
   if (!videos.length) return null
   return (
-    <section className="group/row relative">
-      <div className="flex items-baseline justify-between px-1 pt-5">
-        <h3 className="text-lg font-bold">{title}</h3>
+    // --cw: the card width (rows only) — the arrows centre on it.
+    <section className="group/row relative [--cw:300px] sm:[--cw:340px] xl:[--cw:380px] [@media(min-width:1900px)]:[--cw:420px]">
+      <div className="flex items-baseline justify-between px-1">
+        <h3 className="text-2xl font-semibold tracking-tight">{title}</h3>
         {onSeeAll && (
-          <button type="button" onClick={onSeeAll} className="text-sm font-medium text-muted transition hover:text-rmit-red">
+          <button type="button" onClick={onSeeAll} className="text-[15px] font-medium text-muted transition hover:text-rmit-red">
             See all
           </button>
         )}
       </div>
       {/* py/px leave room for a card to grow on hover inside the scroller. */}
-      <div ref={ref} onScroll={update} className="hub-row -mx-1 flex snap-x gap-5 overflow-x-auto scroll-smooth px-1 py-3">
+      <div ref={ref} onScroll={update} {...drag} className="hub-row -mx-1 mt-1 flex snap-x gap-7 overflow-x-auto scroll-smooth px-1 py-4">
         {videos.map((v) => (
           <VideoCard key={v.key} v={v} onOpen={onOpen} />
         ))}
@@ -865,6 +867,69 @@ function Row({ title, videos, onOpen, onSeeAll }: { title: string; videos: HubVi
   )
 }
 
+/**
+ * Drag a row sideways with the mouse (touch already swipes natively). Snapping and smooth
+ * scrolling pause while dragging; a drag of more than a few px swallows the click that
+ * ends it, so letting go over a card never opens it.
+ */
+function useDragScroll(ref: React.RefObject<HTMLDivElement>) {
+  const st = useRef<{ x: number; left: number; moved: boolean; id: number } | null>(null)
+  const end = () => {
+    const el = ref.current
+    const s = st.current
+    st.current = null
+    if (!el || !s) return
+    el.style.cursor = ''
+    if (s.moved) {
+      // Settle on the nearest card, so a row never rests with a card cut in half
+      // (browsers don't re-snap on their own when snapping is switched back on).
+      const cards = [...el.children] as HTMLElement[]
+      const base = cards[0]?.offsetLeft ?? 0
+      const nearest = cards.reduce((best, c) => (Math.abs(c.offsetLeft - base - el.scrollLeft) < Math.abs(best - el.scrollLeft) ? c.offsetLeft - base : best), 0)
+      el.style.scrollBehavior = ''
+      el.scrollTo({ left: nearest, behavior: 'smooth' })
+      window.setTimeout(() => (el.style.scrollSnapType = ''), 450)
+    } else {
+      el.style.scrollSnapType = ''
+      el.style.scrollBehavior = ''
+    }
+    if (s.moved) {
+      // Swallow the click this drag ends with (fires right after pointerup).
+      const stop = (e: MouseEvent) => {
+        e.stopPropagation()
+        e.preventDefault()
+      }
+      el.addEventListener('click', stop, { capture: true, once: true })
+      window.setTimeout(() => el.removeEventListener('click', stop, { capture: true }), 0)
+    }
+  }
+  return {
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || !ref.current) return
+      st.current = { x: e.clientX, left: ref.current.scrollLeft, moved: false, id: e.pointerId }
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+      const el = ref.current
+      const s = st.current
+      if (!el || !s) return
+      const dx = e.clientX - s.x
+      if (!s.moved && Math.abs(dx) < 6) return
+      if (!s.moved) {
+        s.moved = true
+        el.setPointerCapture(s.id)
+        el.style.scrollSnapType = 'none'
+        el.style.scrollBehavior = 'auto'
+        el.style.cursor = 'grabbing'
+      }
+      el.scrollLeft = s.left - dx
+    },
+    onPointerUp: end,
+    onPointerCancel: end,
+    // Images and links would otherwise start the browser's own drag-and-drop.
+    onDragStart: (e: React.DragEvent) => e.preventDefault(),
+  }
+}
+
 function ArrowBtn({ side, onClick }: { side: 'left' | 'right'; onClick: () => void }) {
   return (
     <button
@@ -872,8 +937,8 @@ function ArrowBtn({ side, onClick }: { side: 'left' | 'right'; onClick: () => vo
       onClick={onClick}
       aria-label={side === 'left' ? 'Scroll left' : 'Scroll right'}
       className={cx(
-        // Centred on the thumbnails (heading ~48 px + row padding + half a 16:9 card), not the title below.
-        'absolute top-[146px] z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-card text-ink opacity-0 shadow-lg ring-1 ring-line transition hover:text-rmit-red group-hover/row:opacity-100',
+        // Centred on the thumbnails (heading + row padding + half a 16:9 card), not the title below.
+        'absolute top-[calc(2rem+0.25rem+1rem+var(--cw)*9/32)] z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-card text-ink opacity-0 shadow-lg ring-1 ring-line transition hover:text-rmit-red group-hover/row:opacity-100',
         side === 'left' ? '-left-3' : '-right-3',
       )}
     >
@@ -911,8 +976,8 @@ function VideoCard({ v, onOpen, fluid }: { v: HubVideo; onOpen: (v: HubVideo) =>
   }
   useEffect(() => () => window.clearTimeout(timer.current), [])
   return (
-    <div onMouseEnter={start} onMouseLeave={stop} className={cx('group shrink-0 snap-start', fluid ? 'w-full' : 'w-[270px] sm:w-[300px]')}>
-      <div className="relative aspect-video overflow-hidden rounded-2xl bg-subtle transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl">
+    <div onMouseEnter={start} onMouseLeave={stop} className={cx('group shrink-0 snap-start', fluid ? 'w-full' : 'w-[var(--cw)]')}>
+      <div className="relative aspect-video overflow-hidden rounded-[1.6rem] bg-subtle transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl">
         {/* 16:9 crops away the bars YouTube's 4:3 thumbnails carry. */}
         <button
           type="button"
@@ -940,9 +1005,9 @@ function VideoCard({ v, onOpen, fluid }: { v: HubVideo; onOpen: (v: HubVideo) =>
           </button>
         )}
       </div>
-      <button type="button" onClick={() => onOpen(v)} title={v.title} className="mt-2.5 block w-full px-0.5 text-left">
-        <span className="block truncate text-[15px] font-semibold text-ink transition group-hover:text-rmit-red">{v.title}</span>
-        <span className="mt-0.5 block truncate text-xs text-muted">{formatDate(v.date)}</span>
+      <button type="button" onClick={() => onOpen(v)} title={v.title} className="mt-3.5 block w-full px-1 text-left">
+        <span className="block truncate text-base font-semibold text-ink transition group-hover:text-rmit-red">{v.title}</span>
+        <span className="mt-1 block truncate text-sm text-muted">{formatDate(v.date)}</span>
       </button>
     </div>
   )

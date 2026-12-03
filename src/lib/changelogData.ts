@@ -26,6 +26,20 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.17.1',
+    date: '2026-12-04',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'Videos Hub: a more relaxed page — bigger category headings, larger video cards with more room between rows, and drag a row sideways with the mouse to scroll it.',
+      },
+      {
+        kind: 'improved',
+        text: 'Videos Hub: the selected Category / Time option is a touch easier to see, and the video view no longer lists “More like this”.',
+      },
+    ],
+  },
+  {
     version: '0.17.0',
     date: '2026-12-04',
     title: 'Videos Hub: categories, real videos, its own Settings',
