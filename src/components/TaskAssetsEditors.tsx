@@ -502,7 +502,7 @@ function LineCard({
           {line.videos.map((v, i) => (
             <span key={v.id} className="inline-flex min-w-0 items-center gap-2">
               <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide text-muted">
-                {line.videos.length > 1 ? `Video ${i + 1}` : 'Hub category'}
+                {line.videos.length > 1 ? `Video ${i + 1}` : 'VideoView category'}
               </span>
               <VideoCategoryPicker
                 value={v.categories ?? []}
@@ -571,7 +571,7 @@ function LineCard({
                   : `${parsed?.ok && parsed.provider === 'vimeo' ? 'Vimeo' : 'YouTube'} video — it will be checked before it's added.`)}
             </p>
           )}
-          {vCatsMissing && <p className="text-[11px] font-medium text-rmit-red">Pick at least one category — it files the video in the Videos Hub.</p>}
+          {vCatsMissing && <p className="text-[11px] font-medium text-rmit-red">Pick at least one category — it files the video in VideoView.</p>}
         </div>
       )}
       </div>

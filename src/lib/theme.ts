@@ -24,6 +24,24 @@ function apply(next: Theme) {
   listeners.forEach((l) => l())
 }
 
+/** True when this browser has a theme the person picked (the toggle saves one). */
+export function hasChosenTheme(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_KEY) !== null
+  } catch {
+    return false
+  }
+}
+
+/** Show a theme WITHOUT saving it as the person's choice (a page's default). */
+export function showTheme(next: Theme) {
+  document.documentElement.classList.toggle('dark', next === 'dark')
+  listeners.forEach((l) => l())
+}
+
+/** The device's own light / dark preference. */
+export const deviceTheme = (): Theme => (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+
 /**
  * Reactive theme hook backed by an external store, so every consumer
  * (top bar toggle, charts, etc.) re-renders together when the theme flips.

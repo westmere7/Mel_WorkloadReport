@@ -1,7 +1,7 @@
 {
   "name": "mel-workload-report",
   "private": true,
-  "version": "0.17.4",
+  "version": "0.18.0",
   "type": "module",
   "description": "RMIT Melbourne Design Team — GCMC Dashboard web app",
   "scripts": {

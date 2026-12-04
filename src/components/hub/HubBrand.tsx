@@ -36,7 +36,7 @@ export function HubWordmark({ variant, size = 'md' }: { variant: BrandVariant; s
         <span className="min-w-0 leading-none" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
           <span className="block text-[10px] font-medium uppercase tracking-[0.28em] text-muted">GCMC</span>
           <span className="mt-1 block text-[19px] font-bold tracking-tight">
-            Videos<span className="text-rmit-red"> Hub</span>
+            Video<span className="text-rmit-red">View</span>
           </span>
         </span>
       )
@@ -45,7 +45,7 @@ export function HubWordmark({ variant, size = 'md' }: { variant: BrandVariant; s
       return (
         <span className="min-w-0 whitespace-nowrap leading-none" style={{ fontFamily: "'Sora', sans-serif" }}>
           <span className="text-[17px] font-bold tracking-tight">GCMC</span>{' '}
-          <span className="text-[17px] font-normal text-muted">Videos</span>
+          <span className="text-[17px] font-normal text-muted">VideoView</span>
           <span className="ml-1 inline-block h-1.5 w-1.5 -translate-y-0.5 rounded-full bg-rmit-red align-middle" />
         </span>
       )
@@ -53,7 +53,7 @@ export function HubWordmark({ variant, size = 'md' }: { variant: BrandVariant; s
     case 'c':
       return (
         <span className="min-w-0 leading-none" style={{ fontFamily: "'Manrope', sans-serif" }}>
-          <span className="block text-[18px] font-extrabold tracking-[-0.02em]">Videos Hub</span>
+          <span className="block text-[18px] font-extrabold tracking-[-0.02em]">VideoView</span>
           <span className="mt-1 block text-[11px] font-semibold uppercase tracking-[0.18em] text-rmit-red">by GCMC</span>
         </span>
       )
@@ -62,7 +62,7 @@ export function HubWordmark({ variant, size = 'md' }: { variant: BrandVariant; s
       return (
         <span className="min-w-0 leading-none" style={{ fontFamily: "'Unbounded', sans-serif" }}>
           <span className="block text-[15px] font-bold uppercase tracking-tight">GCMC</span>
-          <span className="mt-1 block text-[11px] font-medium uppercase tracking-[0.12em] text-rmit-red">Videos Hub</span>
+          <span className="mt-1 block text-[11px] font-medium uppercase tracking-[0.12em] text-rmit-red">VideoView</span>
         </span>
       )
     // E — Instrument Serif + Manrope: editorial / cinematic. Italic serif name, sans label.
@@ -73,7 +73,7 @@ export function HubWordmark({ variant, size = 'md' }: { variant: BrandVariant; s
             GCMC
           </span>
           <span className="block text-[25px] italic leading-[1.05] tracking-tight" style={{ fontFamily: "'Instrument Serif', serif" }}>
-            Videos <span className="text-rmit-red">Hub</span>
+            Video<span className="text-rmit-red">View</span>
           </span>
         </span>
       )
@@ -81,7 +81,7 @@ export function HubWordmark({ variant, size = 'md' }: { variant: BrandVariant; s
       return (
         <span className="min-w-0 leading-tight">
           <span className={cx('block font-black tracking-tight', size === 'lg' ? 'text-[18px]' : 'text-[15px]')}>GCMC</span>
-          <span className={cx('block font-bold text-rmit-red', size === 'lg' ? 'text-[15px]' : 'text-[13px]')}>Videos Hub</span>
+          <span className={cx('block font-bold text-rmit-red', size === 'lg' ? 'text-[15px]' : 'text-[13px]')}>VideoView</span>
         </span>
       )
   }

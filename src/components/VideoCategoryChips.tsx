@@ -87,7 +87,7 @@ export function VideoCategoryPicker({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={`${label}: ${chosen.length ? chosen.map((c) => c.name).join(', ') : 'none picked'}`}
-        title={chosen.length ? chosen.map((c) => c.name).join(', ') : 'Pick a Videos Hub category'}
+        title={chosen.length ? chosen.map((c) => c.name).join(', ') : 'Pick a VideoView category'}
         className={cx(
           'inline-flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-lg border bg-card pl-2 pr-1.5 text-xs transition disabled:opacity-50',
           invalid && !chosen.length ? 'border-rmit-red text-rmit-red' : open ? 'border-ink/40 text-ink' : 'border-line text-ink hover:border-ink/30',
@@ -234,7 +234,7 @@ function NewCategoryRow({ onCreated }: { onCreated: (id: string) => void }) {
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" strokeWidth={3} />}
         </button>
       </div>
-      <p className={cx('mt-1 px-0.5 text-[11px]', error ? 'font-medium text-rmit-red' : 'text-faint')}>{error ?? 'Saved to Settings → Videos Hub'}</p>
+      <p className={cx('mt-1 px-0.5 text-[11px]', error ? 'font-medium text-rmit-red' : 'text-faint')}>{error ?? 'Saved to Settings → VideoView'}</p>
     </div>
   )
 }

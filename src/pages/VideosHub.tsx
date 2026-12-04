@@ -35,7 +35,7 @@ import { HubSettings } from '../components/hub/HubSettings'
 import { useAuth } from '../lib/auth'
 import { BrandDivider, HubWordmark, previewBrandVariant } from '../components/hub/HubBrand'
 import { loadYouTubeApi, ytPoster } from '../lib/youtube'
-import { useTheme } from '../lib/theme'
+import { deviceTheme, hasChosenTheme, showTheme, useTheme } from '../lib/theme'
 import { cx, formatDate } from '../lib/format'
 
 /**
@@ -45,6 +45,14 @@ import { cx, formatDate } from '../lib/format'
  * video's own top quality (1080p for the team's videos; checked at 1280–5120px).
  */
 const HUGE = 5120
+
+/**
+ * Touch devices (phones, tablets) get NO live players in the browse view: a 5120px-wide
+ * YouTube iframe blows past iOS Safari's per-page memory limit and crashes the tab ("A
+ * problem repeatedly occurred"). There the cover shows its poster and cards skip hover
+ * previews (which touch never had anyway). Tapping still opens the full player.
+ */
+const TOUCH = typeof window !== 'undefined' && !!window.matchMedia?.('(hover: none), (pointer: coarse)').matches
 
 /** Where previews start, past studio slates and rating cards. */
 const PREVIEW_START = 10
@@ -214,7 +222,7 @@ export function VideosHubPage() {
   }, [])
   useEffect(() => {
     const prev = document.title
-    document.title = 'GCMC Videos Hub'
+    document.title = 'GCMC VideoView'
     return () => {
       document.title = prev
     }
@@ -236,6 +244,22 @@ export function VideosHubPage() {
 
   // Categories in Settings order (only those with videos); a video counts in each of its categories.
   const { settings, loading } = useStore()
+  // Default theme (Settings → VideoView) for people who haven't picked one; remembered so
+  // the next visit's first paint already uses it (index.html reads mwr.hub.defaultTheme).
+  const defaultTheme = settings.videoHub?.defaultTheme ?? 'dark'
+  useEffect(() => {
+    if (loading) return
+    try {
+      localStorage.setItem('mwr.hub.defaultTheme', defaultTheme)
+    } catch {
+      /* fine */
+    }
+    if (!hasChosenTheme()) showTheme(defaultTheme === 'system' ? deviceTheme() : defaultTheme)
+    // Leaving VideoView (back to the dashboard): its default mustn't stick there.
+    return () => {
+      if (!hasChosenTheme()) showTheme(deviceTheme())
+    }
+  }, [defaultTheme, loading])
   const categoryIcon = (name: string) =>
     settings.videoCategories?.find((c) => c.name === name)?.icon ?? (name === UNCATEGORISED ? 'category' : 'movie')
   const categories = useMemo(() => {
@@ -461,7 +485,7 @@ export function VideosHubPage() {
           {canEdit && (
             <Link
               to="/videos/settings"
-              title={menuOpen ? 'Add videos and see every video in the hub' : undefined}
+              title={menuOpen ? 'Add videos and see every video in VideoView' : undefined}
               {...railTip('Settings')}
               aria-current={inSettings ? 'page' : undefined}
               className={cx(
@@ -593,7 +617,7 @@ export function VideosHubPage() {
           {!cover && loading && <CoverSkeleton />}
           {cover && (
             <section className="relative mt-5 h-[clamp(340px,54vh,580px)] overflow-hidden rounded-3xl bg-black text-white">
-              {open ? (
+              {open || TOUCH ? (
                 <img src={ytPoster(cover.videoId, true)} alt="" className="absolute inset-0 h-full w-full object-cover" />
               ) : (
                 <YtPlayer key={cover.key} videoId={cover.videoId} start={PREVIEW_START} muted={coverMuted} bigPoster base={HUGE} crop={1.2} />
@@ -643,6 +667,7 @@ export function VideosHubPage() {
                       <FolderOpen className="h-4 w-4" /> Open FA folder
                     </a>
                   )}
+                  {!TOUCH && (
                   <button
                     type="button"
                     onClick={() => setCoverMuted((m) => !m)}
@@ -652,6 +677,7 @@ export function VideosHubPage() {
                   >
                     {coverMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
                   </button>
+                  )}
                 </div>
               </div>
 
@@ -1034,6 +1060,7 @@ function VideoCard({ v, onOpen, fluid }: { v: HubVideo; onOpen: (v: HubVideo) =>
   // Start almost at once (a brush past a card shouldn't load a video); a thin line shows
   // while the player loads.
   const start = () => {
+    if (TOUCH) return
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => setPreview(true), 150)
   }

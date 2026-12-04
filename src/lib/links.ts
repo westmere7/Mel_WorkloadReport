@@ -103,7 +103,7 @@ export function lineProblems(lines: AssetLine[]): string[] {
       if (!c.ok) out.push(`${who}: FA link — ${c.reason}`)
     }
     const bare = l.videos.filter((v) => !v.categories?.length).length
-    if (bare) out.push(`${who}: pick a Videos Hub category for ${bare === 1 && l.videos.length === 1 ? 'its video' : bare === 1 ? '1 video' : `${bare} videos`}.`)
+    if (bare) out.push(`${who}: pick a VideoView category for ${bare === 1 && l.videos.length === 1 ? 'its video' : bare === 1 ? '1 video' : `${bare} videos`}.`)
   })
   for (const k of duplicateNames(lines.filter((l) => !lineIsEmpty(l)))) {
     const name = lines.find((l) => nameKey(l.name) === k)!.name.trim()

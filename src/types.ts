@@ -147,6 +147,8 @@ export interface StandaloneVideo {
 export interface VideoHubPrefs {
   /** What a video is called in the hub: its YouTube title (default) or its asset line's name. */
   titleSource: 'youtube' | 'asset'
+  /** Theme VideoView opens in for visitors who haven't picked one (their own choice wins). */
+  defaultTheme: 'dark' | 'light' | 'system'
 }
 
 /** A Videos Hub category: a stable id, a name and a Material Symbols icon name (e.g. "school"). */

@@ -800,7 +800,7 @@ export class SupabaseRepository implements Repository {
       asset_rates_log: settings.assetRatesLog ?? [],
       custom_holidays: settings.customHolidays ?? [],
       video_categories: settings.videoCategories ?? [],
-      video_hub: settings.videoHub ?? { titleSource: 'youtube' },
+      video_hub: settings.videoHub ?? { titleSource: 'youtube', defaultTheme: 'dark' },
       hub_videos: settings.hubVideos ?? [],
     }
     let { data, error } = await upsert(payload)

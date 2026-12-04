@@ -26,6 +26,25 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.18.0',
+    date: '2026-12-04',
+    title: 'GCMC VideoView',
+    notes: [
+      {
+        kind: 'new',
+        text: 'The Videos Hub is now GCMC VideoView — in the sidebar, Settings, its logo and everywhere it’s mentioned.',
+      },
+      {
+        kind: 'new',
+        text: 'VideoView default theme (Settings → VideoView): what it opens in for people who haven’t picked a theme — Dark for now. Its display and category settings are now also on VideoView’s own Settings page.',
+      },
+      {
+        kind: 'fixed',
+        text: 'VideoView no longer crashes on iPhone Safari: on phones and tablets the cover shows its picture and cards don’t preview — tap a video to watch.',
+      },
+    ],
+  },
+  {
     version: '0.17.4',
     date: '2026-12-04',
     notes: [

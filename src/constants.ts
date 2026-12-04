@@ -512,7 +512,10 @@ export function normalizeHubVideos(raw: unknown): StandaloneVideo[] {
 /** Coerce a stored `video_hub` value (anything unknown → the defaults: YouTube titles). */
 export function normalizeVideoHubPrefs(raw: unknown): VideoHubPrefs {
   const r = (raw ?? {}) as Partial<VideoHubPrefs>
-  return { titleSource: r.titleSource === 'asset' ? 'asset' : 'youtube' }
+  return {
+    titleSource: r.titleSource === 'asset' ? 'asset' : 'youtube',
+    defaultTheme: r.defaultTheme === 'light' || r.defaultTheme === 'system' ? r.defaultTheme : 'dark',
+  }
 }
 
 /** Coerce a stored `video_categories` value: unique non-empty names, each with an icon.
@@ -553,7 +556,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   chartGroups: { asset: [], type: [] },
   customHolidays: [],
   videoCategories: DEFAULT_VIDEO_CATEGORIES.map((c) => ({ ...c })),
-  videoHub: { titleSource: 'youtube' },
+  videoHub: { titleSource: 'youtube', defaultTheme: 'dark' },
   hubVideos: [],
 }
 

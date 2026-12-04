@@ -11,7 +11,9 @@
       (function () {
         try {
           var t = localStorage.getItem('mwr.theme')
-          if (!t) t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+          // GCMC VideoView opens in its own default theme (Settings → VideoView; dark until set).
+          if (!t && location.pathname.indexOf('/videos') === 0) t = localStorage.getItem('mwr.hub.defaultTheme') || 'dark'
+          if (!t || t === 'system') t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
           if (t === 'dark') document.documentElement.classList.add('dark')
         } catch (e) {}
       })()

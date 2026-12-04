@@ -40,7 +40,7 @@ const NAV: NavItem[] = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/tasks', label: 'Task List', icon: List },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays },
-  { to: '/videos', label: 'Videos Hub', icon: Clapperboard },
+  { to: '/videos', label: 'VideoView', icon: Clapperboard },
   { to: '/help', label: 'Help', icon: BookOpen },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]

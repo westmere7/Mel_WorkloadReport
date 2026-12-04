@@ -9,6 +9,7 @@ import { Modal } from '../ui/Modal'
 import { MIcon } from '../ui/MIcon'
 import { FaLinkInput } from '../FaLinkInput'
 import { VideoCategoryPicker } from '../VideoCategoryChips'
+import { VideoViewPrefs } from '../VideoViewPrefs'
 import type { HubVideo } from '../../lib/hubVideos'
 import type { StandaloneVideo } from '../../types'
 
@@ -61,19 +62,26 @@ export function HubSettings({ videos, onOpenVideo, onOpenTask }: { videos: HubVi
   return (
     <div className="mx-auto max-w-6xl space-y-8 pb-28 pt-2 md:pb-10">
       <header>
-        <h1 className="font-display text-[2rem] font-bold leading-tight">Videos Hub settings</h1>
+        <h1 className="font-display text-[2rem] font-bold leading-tight">VideoView settings</h1>
         <p className="mt-1.5 text-sm text-muted">
-          Add videos that aren’t part of any task, and see every video the hub is showing. Videos on tasks are managed on their task.
+          Add videos that aren’t part of any task, and see every video VideoView is showing. Videos on tasks are managed on their task.
         </p>
       </header>
 
       {/* ── Add a video ── */}
       <section className="rounded-3xl bg-card p-5 ring-1 ring-line sm:p-7">
         <h2 className="text-base font-bold">Add a video</h2>
-        <p className="mt-0.5 text-xs text-muted">A YouTube link (public or unlisted). It shows in the hub straight away.</p>
+        <p className="mt-0.5 text-xs text-muted">A YouTube link (public or unlisted). It shows in VideoView straight away.</p>
         <div className="mt-5">
           <VideoForm key="add" all={videos} />
         </div>
+      </section>
+
+      {/* ── Titles, default theme, categories — the same as the dashboard's Settings → VideoView ── */}
+      <section className="rounded-3xl bg-card p-5 ring-1 ring-line sm:p-7">
+        <h2 className="text-base font-bold">Display & categories</h2>
+        <p className="mb-5 mt-0.5 text-xs text-muted">Also in the dashboard’s Settings → VideoView — changes show in both.</p>
+        <VideoViewPrefs />
       </section>
 
       {/* ── Every video in the hub ── */}
@@ -237,7 +245,7 @@ export function HubSettings({ videos, onOpenVideo, onOpenTask }: { videos: HubVi
                           <button type="button" onClick={() => setEditing(own)} title="Edit" aria-label={`Edit ${v.title}`} className="rounded-md p-1.5 text-muted transition hover:bg-subtle hover:text-ink">
                             <Pencil className="h-4 w-4" />
                           </button>
-                          <button type="button" onClick={() => setRemoving(own)} title="Remove from the hub" aria-label={`Remove ${v.title}`} className="rounded-md p-1.5 text-muted transition hover:bg-subtle hover:text-rmit-red">
+                          <button type="button" onClick={() => setRemoving(own)} title="Remove from VideoView" aria-label={`Remove ${v.title}`} className="rounded-md p-1.5 text-muted transition hover:bg-subtle hover:text-rmit-red">
                             <Trash2 className="h-4 w-4" />
                           </button>
                         </span>
@@ -280,7 +288,7 @@ export function HubSettings({ videos, onOpenVideo, onOpenTask }: { videos: HubVi
         }
       >
         <p className="text-sm text-muted">
-          Take <b className="font-semibold text-ink">{removing?.title}</b> off the Videos Hub? Only the hub changes — nothing on YouTube or SharePoint is touched.
+          Take <b className="font-semibold text-ink">{removing?.title}</b> off VideoView? Only VideoView changes — nothing on YouTube or SharePoint is touched.
         </p>
       </Modal>
     </div>
@@ -335,7 +343,7 @@ function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?: Standa
   const problems = [
     !url.trim() && 'Paste a YouTube link.',
     linkProblem,
-    dupe && (dupe.taskId ? `Already in the hub — on the task “${dupe.taskName}”.` : 'Already in the hub.'),
+    dupe && (dupe.taskId ? `Already in VideoView — on the task “${dupe.taskName}”.` : 'Already in VideoView.'),
     checked?.state === 'bad' && checked.reason,
     !title.trim() && 'Give it a title.',
     cats.length === 0 && 'Pick at least one category.',
@@ -461,7 +469,7 @@ function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?: Standa
       <div className="flex flex-wrap items-center gap-3 md:col-span-2">
         <button type="submit" className="btn-primary" disabled={saving}>
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : initial ? null : <Plus className="h-4 w-4" />}
-          {initial ? 'Save changes' : 'Add to the hub'}
+          {initial ? 'Save changes' : 'Add to VideoView'}
         </button>
         {initial && (
           <button type="button" className="btn-outline" onClick={onDone}>

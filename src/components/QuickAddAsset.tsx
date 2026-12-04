@@ -156,7 +156,7 @@ export function QuickAddAssetModal({ task, onClose, onOpenFull }: { task: Task; 
           <div className="-mt-1 space-y-1.5">
             <span className="flex items-baseline gap-1.5 text-xs font-semibold text-ink">
               Category<span className="text-rmit-red">*</span>
-              <span className="font-normal text-faint">one or more — files the video in the Videos Hub</span>
+              <span className="font-normal text-faint">one or more — files the video in VideoView</span>
             </span>
             <div>
               <VideoCategoryPicker value={cats} onChange={setCats} label="Video categories" />

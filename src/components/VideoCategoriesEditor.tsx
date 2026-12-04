@@ -93,7 +93,7 @@ export function VideoCategoriesEditor() {
       {error && <p className="text-xs text-brand-600">{error}</p>}
 
       {list.length === 0 ? (
-        <p className="text-xs text-muted">No categories yet — add one so videos can be filed in the hub.</p>
+        <p className="text-xs text-muted">No categories yet — add one so videos can be filed in VideoView.</p>
       ) : (
         <ul className="divide-y divide-line rounded-xl border border-line">
           {list.map((c, i) => {

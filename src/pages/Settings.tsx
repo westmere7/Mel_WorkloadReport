@@ -31,7 +31,7 @@ import { ChartGroupsModal } from '../components/ChartGroupsModal'
 import { AssetRatesModal } from '../components/AssetRatesModal'
 import { useScrollFade } from '../lib/useScrollFade'
 import { useHeaderSlots } from '../components/Layout'
-import { VideoCategoriesEditor } from '../components/VideoCategoriesEditor'
+import { VideoViewPrefs } from '../components/VideoViewPrefs'
 import type { LucideIcon } from 'lucide-react'
 import type { AppSettings, FunctionConfig, HolidayScope, Size } from '../types'
 
@@ -928,7 +928,7 @@ type SettingsTab = 'dashboard' | 'calendar' | 'videos'
 const SETTINGS_TABS: { key: SettingsTab; label: string; icon: LucideIcon }[] = [
   { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { key: 'calendar', label: 'Calendar', icon: CalendarDays },
-  { key: 'videos', label: 'Videos Hub', icon: Clapperboard },
+  { key: 'videos', label: 'VideoView', icon: Clapperboard },
 ]
 const SETTINGS_TAB_KEY = 'mwr.settings.tab'
 /** Which tab a deep link (#hash) belongs to. */
@@ -969,55 +969,15 @@ function useSettingsTab(): [SettingsTab, (t: SettingsTab) => void] {
 
 /** Settings → Videos Hub: the hub's categories (more hub settings can live here later). */
 function VideosHubSection() {
-  const { settings, saveSettings } = useStore()
-  const titleSource = settings.videoHub?.titleSource ?? 'youtube'
-  const setTitleSource = (t: 'youtube' | 'asset') =>
-    t !== titleSource && void saveSettings({ ...settings, videoHub: { ...settings.videoHub, titleSource: t } })
   return (
     <CollapsibleSection
-      title="Videos Hub"
-      subtitle="How the GCMC Videos Hub names its videos, and the categories it files them under."
+      title="VideoView"
+      subtitle="How GCMC VideoView names its videos, how it opens, and the categories it files them under."
       storageKey="mwr.settings.videosHubOpen"
       initialOpenHash="#videos-hub"
       icon={Clapperboard}
     >
-      <div className="space-y-5">
-        <PrefRow
-          title="Video titles"
-          description="YouTube title: the name the video has on YouTube. Asset name: the name of the task's asset line the video is on."
-        >
-          <div role="radiogroup" aria-label="Video titles" className="inline-flex items-center gap-0.5 rounded-lg bg-card p-1 shadow-soft">
-            {(
-              [
-                ['youtube', 'YouTube title'],
-                ['asset', 'Asset name'],
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                role="radio"
-                aria-checked={titleSource === k}
-                onClick={() => setTitleSource(k)}
-                className={cx(
-                  'rounded-md px-3 py-1 text-sm font-semibold transition',
-                  titleSource === k ? 'bg-rmit-navy text-white dark:bg-navy-300' : 'text-muted hover:text-ink',
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </PrefRow>
-        <div>
-          <h4 className="text-sm font-bold text-ink">Categories</h4>
-          <p className="mb-3 text-xs text-muted">
-            In sidebar order. Each video picks one or more when it's added to a task's asset line (new ones can be made there too). Renaming
-            updates every video.
-          </p>
-          <VideoCategoriesEditor />
-        </div>
-      </div>
+      <VideoViewPrefs />
     </CollapsibleSection>
   )
 }
