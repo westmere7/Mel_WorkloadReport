@@ -559,7 +559,9 @@ export function VideosHubPage() {
       </aside>
 
       {/* ── Content ── */}
-      <main className="hub-scroll min-w-0 flex-1 overflow-y-auto rounded-3xl">
+      {/* Desktop: 20px of room each side (margin out, padding in — nothing moves) so a row's
+          scroll arrow can sit centred on the row's cut-off edge without being clipped. */}
+      <main className="hub-scroll min-w-0 flex-1 overflow-y-auto rounded-3xl md:-mx-5 md:px-5">
         {inSettings && canEdit ? (
           <HubSettings videos={videos} onOpenVideo={openVideo} onOpenTask={openTaskOn} />
         ) : (
@@ -968,8 +970,8 @@ function Row({ title, videos, onOpen, onSeeAll }: { title: string; videos: HubVi
           </button>
         )}
       </div>
-      {/* py/px leave room for a card to grow on hover inside the scroller. */}
-      <div ref={ref} onScroll={update} {...drag} className="hub-row -mx-1 mt-1 flex snap-x gap-4 overflow-x-auto scroll-smooth px-1 py-4 sm:gap-7">
+      {/* py leaves room for a card to lift on hover inside the scroller. */}
+      <div ref={ref} onScroll={update} {...drag} className="hub-row mt-1 flex snap-x gap-4 overflow-x-auto scroll-smooth py-4 sm:gap-7">
         {videos.map((v) => (
           <VideoCard key={v.key} v={v} onOpen={onOpen} />
         ))}
@@ -1101,12 +1103,13 @@ function ArrowBtn({ side, onClick }: { side: 'left' | 'right'; onClick: () => vo
       onClick={onClick}
       aria-label={side === 'left' ? 'Scroll left' : 'Scroll right'}
       className={cx(
-        // Centred on the thumbnails (heading + row padding + half a 16:9 card), not the title below.
-        'absolute top-[calc(2rem+0.25rem+1rem+var(--cw)*9/32)] z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-card text-ink opacity-0 shadow-lg ring-1 ring-line transition hover:text-rmit-red group-hover/row:opacity-100',
-        side === 'left' ? '-left-3' : '-right-3',
+        // Centred on the thumbnails (heading + row padding + half a 16:9 card), not the title below,
+        // and on the row's cut-off edge (the section's edge; half the 40px button outside it).
+        'absolute top-[calc(2rem+0.25rem+1rem+var(--cw)*9/32)] z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-card text-ink opacity-0 shadow-[0_6px_20px_rgba(0,0,0,0.35)] ring-2 ring-line transition hover:bg-ink hover:text-card group-hover/row:opacity-100',
+        side === 'left' ? '-left-5' : '-right-5',
       )}
     >
-      {side === 'left' ? <ChevronLeft className="h-5 w-5" /> : <ChevronRight className="h-5 w-5" />}
+      {side === 'left' ? <ChevronLeft className="h-5 w-5" strokeWidth={2.5} /> : <ChevronRight className="h-5 w-5" strokeWidth={2.5} />}
     </button>
   )
 }
