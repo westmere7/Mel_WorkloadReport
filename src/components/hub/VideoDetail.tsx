@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, Copy, ExternalLink, FolderOpen, Link2, Pencil, Trash2, X } from 'lucide-react'
 import { isModalOpen } from '../ui/Modal'
@@ -54,9 +54,11 @@ export function VideoDetail({
   const faUrl = video.faUrl
   const folderMates = sameFolder(all, video)
   const src = `https://www.youtube-nocookie.com/embed/${video.videoId}?autoplay=1&rel=0&modestbranding=1&playsinline=1`
+  const videoBox = useRef<HTMLDivElement>(null)
 
   return createPortal(
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/85 p-3 backdrop-blur-md sm:p-5" onClick={onClose}>
+      <AmbientGlow key={video.key} videoId={video.videoId} boxRef={videoBox} />
       <div
         role="dialog"
         aria-label={video.title}
@@ -66,7 +68,7 @@ export function VideoDetail({
       >
         {/* ── The video ── */}
         <div className="flex min-w-0 flex-none items-center bg-black lg:flex-1">
-          <div className="relative aspect-video w-full bg-black">
+          <div ref={videoBox} className="relative aspect-video w-full bg-black">
             <iframe
               key={video.key}
               src={src}
@@ -288,3 +290,84 @@ function MiniRow({ v, onClick }: { v: HubVideo; onClick: () => void }) {
     </button>
   )
 }
+
+/**
+ * "Ambient mode" around the player: the video's colours glowing softly past its edges.
+ * YouTube's own reads the playing frames, which a page can't do with an embedded player,
+ * so this blurs the stills YouTube publishes for every video (the poster and three frames
+ * from across it) and slowly crossfades between them. Sits behind the dialog, sized to
+ * wherever the video frame is.
+ */
+function AmbientGlow({ videoId, boxRef }: { videoId: string; boxRef: React.RefObject<HTMLDivElement> }) {
+  const frames = [ytPoster(videoId, true), `https://i.ytimg.com/vi/${videoId}/hq1.jpg`, `https://i.ytimg.com/vi/${videoId}/hq2.jpg`, `https://i.ytimg.com/vi/${videoId}/hq3.jpg`]
+  const [ok, setOk] = useState<boolean[]>(() => frames.map(() => true))
+  const [idx, setIdx] = useState(0)
+  const [rect, setRect] = useState<DOMRect | null>(null)
+  useLayoutEffect(() => {
+    const el = boxRef.current
+    if (!el) return
+    const place = () => setRect(el.getBoundingClientRect())
+    place()
+    const ro = new ResizeObserver(place)
+    ro.observe(el)
+    window.addEventListener('resize', place)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', place)
+    }
+  }, [boxRef])
+  const usable = frames.map((_, i) => i).filter((i) => ok[i])
+  useEffect(() => {
+    if (usable.length < 2 || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const t = window.setInterval(() => setIdx((i) => usable[(usable.indexOf(i) + 1) % usable.length] ?? usable[0]), AMBIENT_STEP_MS)
+    return () => window.clearInterval(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usable.join(',')])
+  if (!rect) return null
+  // Spreads from the video's own edges only — never over the details panel (beside the video
+  // on wide screens, under it when stacked) — and fades to nothing at its outer edges.
+  const P = AMBIENT_SPREAD
+  const beside = window.innerWidth >= 1024
+  const ext = { l: P, t: P, r: beside ? 0 : P, b: beside ? P : 0 }
+  // Full strength near the video, fading out over the outer 60% of the spread.
+  const fade = (dir: string, a: number, b: number) => `linear-gradient(${dir}, transparent 0, #000 ${Math.round(a * 0.6)}px, #000 calc(100% - ${Math.round(b * 0.6)}px), transparent 100%)`
+  // On the panel's side it doesn't spread, but still tapers off (the fade there falls behind the dialog).
+  const mask = `${fade('to right', ext.l, ext.r || Math.round(P * 0.8))}, ${fade('to bottom', ext.t, ext.b || Math.round(P * 0.8))}`
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none fixed overflow-hidden"
+      style={{
+        left: rect.left - ext.l,
+        top: rect.top - ext.t,
+        width: rect.width + ext.l + ext.r,
+        height: rect.height + ext.t + ext.b,
+        maskImage: mask,
+        WebkitMaskImage: mask,
+        maskComposite: 'intersect',
+        WebkitMaskComposite: 'source-in',
+      }}
+    >
+      {frames.map((src, i) => (
+        <img
+          key={src}
+          src={src}
+          alt=""
+          onError={() => setOk((o) => o.map((v, j) => (j === i ? false : v)))}
+          // A grey 120px stand-in means YouTube has no such still — leave it out.
+          onLoad={(e) => e.currentTarget.naturalWidth <= 120 && setOk((o) => o.map((v, j) => (j === i ? false : v)))}
+          style={{ left: ext.l, top: ext.t, width: rect.width, height: rect.height }}
+          className={cx(
+            'absolute scale-[1.12] object-cover blur-[56px] brightness-[.75] saturate-[1.5] transition-opacity duration-[2500ms] ease-in-out',
+            ok[i] && i === (ok[idx] ? idx : usable[0]) ? 'opacity-60' : 'opacity-0',
+          )}
+        />
+      ))}
+    </div>
+  )
+}
+
+/** How far the ambient glow spreads past the video's edges, in px. */
+const AMBIENT_SPREAD = 160
+/** How long each still shows in the ambient glow before fading to the next. */
+const AMBIENT_STEP_MS = 7000
