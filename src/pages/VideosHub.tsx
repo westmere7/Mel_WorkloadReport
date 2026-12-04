@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft,
+  ArrowRightLeft,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -33,7 +34,7 @@ import { isModalOpen } from '../components/ui/Modal'
 import { HubTaskModal } from '../components/hub/HubTaskModal'
 import { HubSettings } from '../components/hub/HubSettings'
 import { useAuth } from '../lib/auth'
-import { BrandDivider, HubWordmark, previewBrandVariant } from '../components/hub/HubBrand'
+import { BrandDivider, HubLockup, HubWordmark, previewBrandVariant } from '../components/hub/HubBrand'
 import { loadYouTubeApi, ytPoster } from '../lib/youtube'
 import { deviceTheme, hasChosenTheme, showTheme, useTheme } from '../lib/theme'
 import { cx, formatDate } from '../lib/format'
@@ -178,6 +179,12 @@ export function VideosHubPage() {
       return !o
     })
   const searchRef = useRef<HTMLInputElement>(null)
+  // Phones: the search box is closed until the dock's Search opens it (it stays open while a search is on).
+  const [searchOpen, setSearchOpen] = useState(false)
+  const openSearch = () => {
+    setSearchOpen(true)
+    window.setTimeout(() => searchRef.current?.focus(), 0)
+  }
 
   // Recently watched (this browser only).
   // Collapsed rail: an INSTANT label beside the hovered icon (the browser's title tip lags).
@@ -275,6 +282,7 @@ export function VideosHubPage() {
   }, [videos, settings.videoCategories])
 
   const q = query.trim().toLowerCase()
+  const phoneSearch = searchOpen || !!query
   const win = timeRange ? timeWindow(timeRange, span) : null
   const filtered = useMemo(
     () =>
@@ -550,16 +558,24 @@ export function VideosHubPage() {
           <HubSettings videos={videos} onOpenVideo={openVideo} onOpenTask={setTaskId} />
         ) : (
         <div className="mx-auto max-w-[104rem] pb-24 md:pb-10">
-          {/* Top bar: brand (small screens) · search. (Theme sits in the sidebar / phone dock.) */}
+          {/* Top bar: brand (small screens) · search. (Theme sits in the sidebar / phone dock.)
+              Phones show the full lockup here; the search box appears only once it's opened
+              from the dock (or while a search is on), with Cancel to close it. */}
           <div className="flex items-center gap-3">
-            <Link to="/" className="flex shrink-0 items-center gap-2 md:hidden">
-              <img src="/RMIT_full.svg" alt="RMIT" className="h-7 w-auto dark:hidden" />
-              <img src="/RMIT_red.svg" alt="RMIT" className="hidden h-7 w-auto dark:block" />
-            </Link>
+            {!phoneSearch && (
+              <Link to="/" className="flex shrink-0 items-center md:hidden">
+                <HubLockup variant={brandVariant} className="h-9" />
+              </Link>
+            )}
             {/* The box (no outline — a soft shadow) is the label; inside: icon · the category being
                 searched, as a removable chip · the field · clear. Removing the chip (×, or
                 Backspace in an empty field) searches every category. */}
-            <label className="group/search flex h-11 min-w-0 flex-1 cursor-text items-center gap-2 rounded-full bg-card pl-4 pr-3 shadow-sm transition hover:shadow focus-within:shadow-md sm:max-w-md">
+            <label
+              className={cx(
+                'group/search h-11 min-w-0 flex-1 cursor-text items-center gap-2 rounded-full bg-card pl-4 pr-3 shadow-sm transition hover:shadow focus-within:shadow-md sm:max-w-md md:flex',
+                phoneSearch ? 'flex' : 'hidden',
+              )}
+            >
               <Search className="pointer-events-none h-4 w-4 shrink-0 text-muted" />
               {activeLabel && (
                 <span className="inline-flex max-w-[45%] shrink-0 items-center gap-1 rounded-full bg-rmit-red/10 py-0.5 pl-2.5 pr-1 text-xs font-semibold text-rmit-red dark:bg-rmit-red/25 dark:text-red-200">
@@ -599,19 +615,67 @@ export function VideosHubPage() {
                 </button>
               )}
             </label>
+            {phoneSearch && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('')
+                  setSearchOpen(false)
+                }}
+                className="shrink-0 text-sm font-semibold text-muted transition hover:text-ink md:hidden"
+              >
+                Cancel
+              </button>
+            )}
           </div>
 
-          {/* Categories as chips on small screens (the sidebar holds them on desktop). */}
-          <div className="hub-scroll mt-4 flex gap-2 overflow-x-auto md:hidden">
-            <CatChip active={!category} onClick={() => setCategory(null)}>
-              All
+          {/* Phones: the sidebar's browse list as one chip row — a Category / Time switch first,
+              then the categories or the time spans (a custom span adds two date fields). */}
+          <div className="hub-scroll mt-4 flex items-center gap-2 overflow-x-auto md:hidden">
+            <button
+              type="button"
+              onClick={() => switchMode(filterMode === 'category' ? 'time' : 'category')}
+              aria-label={filterMode === 'category' ? 'Browse by time' : 'Browse by category'}
+              title={filterMode === 'category' ? 'Browse by time' : 'Browse by category'}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-line py-1.5 pl-2.5 pr-3 text-xs font-semibold text-ink transition"
+            >
+              {filterMode === 'category' ? <Tags className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
+              {filterMode === 'category' ? 'Category' : 'Time'}
+              <ArrowRightLeft className="h-3 w-3 text-faint" />
+            </button>
+            <span aria-hidden className="h-5 w-px shrink-0 bg-line" />
+            <CatChip active={!category && !timeRange} onClick={() => clearFilter()}>
+              {filterMode === 'time' ? 'All time' : 'All'}
             </CatChip>
-            {categories.map((c) => (
-              <CatChip key={c.name} active={category === c.name} onClick={() => setCategory(category === c.name ? null : c.name)}>
-                {c.name}
-              </CatChip>
-            ))}
+            {filterMode === 'category'
+              ? categories.map((c) => (
+                  <CatChip key={c.name} active={category === c.name} onClick={() => setCategory(category === c.name ? null : c.name)}>
+                    {c.name}
+                  </CatChip>
+                ))
+              : TIME_OPTIONS.map((o) => (
+                  <CatChip key={o.key} active={timeRange === o.key} onClick={() => setTimeRange(timeRange === o.key ? null : o.key)}>
+                    {o.label}
+                  </CatChip>
+                ))}
           </div>
+          {filterMode === 'time' && timeRange === 'custom' && (
+            <div className="mt-3 grid grid-cols-2 gap-2 md:hidden">
+              {(['from', 'to'] as const).map((k) => (
+                <label key={k} className="block text-[11px] font-semibold uppercase tracking-wide text-faint">
+                  {k === 'from' ? 'From' : 'To'}
+                  <input
+                    type="date"
+                    value={span[k]}
+                    max={k === 'from' ? span.to : isoDay(new Date())}
+                    min={k === 'to' ? span.from : undefined}
+                    onChange={(e) => e.target.value && setSpan((sp) => ({ ...sp, [k]: e.target.value }))}
+                    className="mt-1 w-full rounded-xl border border-line bg-card px-2.5 py-2 text-sm font-medium normal-case tracking-normal text-ink outline-none [color-scheme:light] focus:border-faint dark:[color-scheme:dark]"
+                  />
+                </label>
+              ))}
+            </div>
+          )}
 
           {/* ── Featured card ── (taken down while a video is open, restarted fresh after — see YtPlayer) */}
           {!cover && loading && <CoverSkeleton />}
@@ -761,7 +825,7 @@ export function VideosHubPage() {
         <DockBtn active={!inSettings && !category && !q} label="All videos" onClick={goHome}>
           <LayoutGrid className="h-5 w-5" />
         </DockBtn>
-        <DockBtn label="Search" onClick={() => searchRef.current?.focus()}>
+        <DockBtn label="Search" onClick={openSearch}>
           <Search className="h-5 w-5" />
         </DockBtn>
         {canEdit && (
@@ -889,7 +953,7 @@ function Row({ title, videos, onOpen, onSeeAll }: { title: string; videos: HubVi
   if (!videos.length) return null
   return (
     // --cw: the card width (rows only) — the arrows centre on it.
-    <section className="group/row relative [--cw:300px] sm:[--cw:340px] xl:[--cw:380px] [@media(min-width:1900px)]:[--cw:420px]">
+    <section className="group/row relative [--cw:58vw] sm:[--cw:340px] xl:[--cw:380px] [@media(min-width:1900px)]:[--cw:420px]">
       <div className="flex items-baseline justify-between px-1">
         <h3 className="text-2xl font-semibold tracking-tight">{title}</h3>
         {onSeeAll && (
@@ -899,7 +963,7 @@ function Row({ title, videos, onOpen, onSeeAll }: { title: string; videos: HubVi
         )}
       </div>
       {/* py/px leave room for a card to grow on hover inside the scroller. */}
-      <div ref={ref} onScroll={update} {...drag} className="hub-row -mx-1 mt-1 flex snap-x gap-7 overflow-x-auto scroll-smooth px-1 py-4">
+      <div ref={ref} onScroll={update} {...drag} className="hub-row -mx-1 mt-1 flex snap-x gap-4 overflow-x-auto scroll-smooth px-1 py-4 sm:gap-7">
         {videos.map((v) => (
           <VideoCard key={v.key} v={v} onOpen={onOpen} />
         ))}
@@ -994,9 +1058,9 @@ function RowsSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading videos" className="mt-8 space-y-12">
       {[0, 1].map((r) => (
-        <section key={r} className="[--cw:300px] sm:[--cw:340px] xl:[--cw:380px] [@media(min-width:1900px)]:[--cw:420px]">
+        <section key={r} className="[--cw:58vw] sm:[--cw:340px] xl:[--cw:380px] [@media(min-width:1900px)]:[--cw:420px]">
           <span className={cx(SKEL, 'ml-1 block h-7 w-40 rounded-lg')} />
-          <div className="mt-1 flex gap-7 overflow-hidden px-1 py-4">
+          <div className="mt-1 flex gap-4 overflow-hidden px-1 py-4 sm:gap-7">
             {[0, 1, 2, 3, 4].map((i) => (
               <div key={i} className="w-[var(--cw)] shrink-0">
                 <div className="aspect-video animate-pulse rounded-[1.6rem] bg-navy-50 dark:bg-subtle" />

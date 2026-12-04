@@ -31,6 +31,21 @@ export function HubSettings({ videos, onOpenVideo, onOpenTask }: { videos: HubVi
   const [error, setError] = useState<string | null>(null)
   const [q, setQ] = useState('')
   const [source, setSource] = useState<'all' | 'task' | 'hub'>('all')
+  const [tab, setTabState] = useState<'settings' | 'videos'>(() => {
+    try {
+      return localStorage.getItem('mwr.hub.settingsTab') === 'videos' ? 'videos' : 'settings'
+    } catch {
+      return 'settings'
+    }
+  })
+  const setTab = (t: 'settings' | 'videos') => {
+    setTabState(t)
+    try {
+      localStorage.setItem('mwr.hub.settingsTab', t)
+    } catch {
+      /* fine */
+    }
+  }
 
   const hubVideos = settings.hubVideos ?? []
   const iconFor = (name: string) => settings.videoCategories?.find((c) => c.name === name)?.icon ?? 'movie'
@@ -77,19 +92,48 @@ export function HubSettings({ videos, onOpenVideo, onOpenTask }: { videos: HubVi
         </div>
       </section>
 
-      {/* ── Titles, default theme, categories — the same as the dashboard's Settings → VideoView ── */}
+      {/* ── Two tabs under the Add form: Settings | All videos (remembered per browser) ── */}
+      <div role="tablist" aria-label="VideoView settings" className="inline-flex items-center gap-0.5 rounded-xl bg-card p-1 shadow-soft ring-1 ring-line">
+        {(
+          [
+            ['settings', 'Settings', null],
+            ['videos', 'All videos', videos.length],
+          ] as const
+        ).map(([k, label, n]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={tab === k}
+            onClick={() => setTab(k)}
+            className={cx(
+              'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition',
+              tab === k ? 'bg-rmit-navy text-white dark:bg-navy-300' : 'text-muted hover:text-ink',
+            )}
+          >
+            {label}
+            {n !== null && <span className={cx('text-xs font-medium', tab === k ? 'text-white/70' : 'text-faint')}>{n}</span>}
+          </button>
+        ))}
+      </div>
+
+      {/* ── Settings tab: titles, default theme, categories — the same as the dashboard's Settings → VideoView ── */}
+      {tab === 'settings' && (
       <section className="rounded-3xl bg-card p-5 ring-1 ring-line sm:p-7">
         <h2 className="text-base font-bold">Display & categories</h2>
         <p className="mb-5 mt-0.5 text-xs text-muted">Also in the dashboard’s Settings → VideoView — changes show in both.</p>
         <VideoViewPrefs />
       </section>
+      )}
 
-      {/* ── Every video in the hub ── */}
+      {/* ── All videos tab: every video in VideoView ── */}
+      {tab === 'videos' && (
       <section className="rounded-3xl bg-card ring-1 ring-line">
         <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-4 sm:px-7">
-          <h2 className="mr-auto text-base font-bold">
-            All videos <span className="ml-1 font-semibold text-faint">{videos.length}</span>
-          </h2>
+          {/* (The tab names the list; here, just what the filters leave.) */}
+          <p className="mr-auto text-sm text-muted">
+            {rows.length === videos.length ? `${videos.length} video${videos.length === 1 ? '' : 's'}` : `Showing ${rows.length} of ${videos.length}`}
+          </p>
           <div role="radiogroup" aria-label="Source" className="inline-flex items-center gap-0.5">
             {(
               [
@@ -265,6 +309,7 @@ export function HubSettings({ videos, onOpenVideo, onOpenTask }: { videos: HubVi
           </table>
         </div>
       </section>
+      )}
 
       <Modal open={!!editing} onClose={() => setEditing(null)} title="Edit video" widthClass="max-w-2xl">
         {editing && <VideoForm key={editing.id} all={videos} initial={editing} onDone={() => setEditing(null)} />}

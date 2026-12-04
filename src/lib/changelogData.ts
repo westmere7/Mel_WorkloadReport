@@ -26,6 +26,20 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.18.1',
+    date: '2026-12-04',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'VideoView Settings: Add a video stays at the top, with Settings and All videos as two tabs below it.',
+      },
+      {
+        kind: 'improved',
+        text: 'VideoView on phones: the full logo at the top (search opens from the bottom bar), a Category / Time switch in the chip row, and smaller cards so more fit.',
+      },
+    ],
+  },
+  {
     version: '0.18.0',
     date: '2026-12-04',
     title: 'GCMC VideoView',
