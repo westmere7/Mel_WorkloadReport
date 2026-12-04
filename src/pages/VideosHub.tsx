@@ -277,6 +277,11 @@ export function VideosHubPage() {
   // Categories in Settings order (only those with videos); a video counts in each of its categories.
   const { settings, loading } = useStore()
   const editingVideo = editingId ? (settings.hubVideos ?? []).find((v) => v.id === editingId) : undefined
+  // A video that's gone (removed from its card or its own view) closes its view.
+  useEffect(() => {
+    if (open && !loading && !videos.some((v) => v.key === open.key)) setOpen(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [videos])
   // Default theme (Settings → VideoView) for people who haven't picked one; remembered so
   // the next visit's first paint already uses it (index.html reads mwr.hub.defaultTheme).
   const defaultTheme = settings.videoHub?.defaultTheme ?? 'dark'
@@ -874,7 +879,7 @@ export function VideosHubPage() {
         </Link>
       </nav>
 
-      {open && <VideoDetail video={open} all={videos} onSwitch={openVideo} onClose={() => setOpen(null)} />}
+      {open && <VideoDetail video={open} all={videos} onSwitch={openVideo} onClose={() => setOpen(null)} actions={canEdit ? cardActions : null} />}
       <HubTaskModal taskId={taskId} startOn={taskStartOn} onClose={() => setTaskId(null)} />
       <RemoveVideoDialog video={removing} onClose={() => setRemoving(null)} />
       <Modal open={!!editingVideo} onClose={() => setEditingId(null)} title="Edit video" widthClass="max-w-2xl">

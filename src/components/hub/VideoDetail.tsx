@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, Copy, ExternalLink, FolderOpen, Link2, X } from 'lucide-react'
+import { Check, Copy, ExternalLink, FolderOpen, Link2, Pencil, Trash2, X } from 'lucide-react'
 import { isModalOpen } from '../ui/Modal'
 import { HubTaskModal } from './HubTaskModal'
 import { useStore } from '../../data/store'
@@ -16,7 +16,20 @@ import { cx, formatDate } from '../../lib/format'
  * the Videos Hub. Here the viewer is WATCHING, so it's YouTube's normal player with
  * its own controls (the cover and hover previews are the ones kept chrome-free).
  */
-export function VideoDetail({ video, all, onSwitch, onClose }: { video: HubVideo; all: HubVideo[]; onSwitch: (v: HubVideo) => void; onClose: () => void }) {
+export function VideoDetail({
+  video,
+  all,
+  onSwitch,
+  onClose,
+  actions,
+}: {
+  video: HubVideo
+  all: HubVideo[]
+  onSwitch: (v: HubVideo) => void
+  onClose: () => void
+  /** Signed in: edit / remove this video (same as the cards' corner buttons). */
+  actions?: { edit: (v: HubVideo) => void; remove: (v: HubVideo) => void } | null
+}) {
   // Esc closes (the player keeps its own keys while it has focus).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -69,7 +82,13 @@ export function VideoDetail({ video, all, onSwitch, onClose }: { video: HubVideo
         {/* `contain: size` (desktop): the panel never sets the dialog's height — the video does;
             a long "Also in this folder" / "More like this" list scrolls inside instead. */}
         {/* The dialog itself is black (no border): the video's rounded edges meet black, never a light fringe. */}
-        <aside className="flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto bg-card px-6 pb-6 lg:w-[420px] lg:flex-none lg:px-10 lg:pb-8 lg:[contain:size]">
+        <aside
+          className={cx(
+            'flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto bg-card px-6 lg:w-[420px] lg:flex-none lg:px-10 lg:[contain:size]',
+            // With the pinned edit/remove bar, the bar is the panel's bottom edge (no padding under it).
+            actions ? 'pb-0' : 'pb-6 lg:pb-8',
+          )}
+        >
           {/* Header: the hub's lockup + close. Sticky, so on a phone (panel under the video,
               scrolling) the close button never scrolls away — and it's never over the player. */}
           <div className="sticky top-0 z-10 -mx-6 flex items-center gap-3 bg-card px-6 pb-1 pt-5 lg:-mx-10 lg:px-10 lg:pt-8">
@@ -174,6 +193,27 @@ export function VideoDetail({ video, all, onSwitch, onClose }: { video: HubVideo
             )}
           </section>
 
+          {/* Signed in: edit / remove — pinned to the panel's foot (like its header), so they're
+              in reach however long the panel is. */}
+          {actions && (
+            <div className="sticky bottom-0 z-10 -mx-6 mt-auto flex gap-1.5 border-t border-line bg-card px-6 pb-4 pt-3 lg:-mx-10 lg:px-10 lg:pb-5">
+              <button
+                type="button"
+                onClick={() => actions.edit(video)}
+                title={video.standaloneId ? 'Edit video' : 'Edit on its task (opens the task’s assets)'}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-ink transition hover:border-ink/30 hover:bg-subtle"
+              >
+                <Pencil className="h-3.5 w-3.5" /> Edit
+              </button>
+              <button
+                type="button"
+                onClick={() => actions.remove(video)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-muted transition hover:border-rmit-red/60 hover:bg-rmit-red/5 hover:text-rmit-red"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Remove…
+              </button>
+            </div>
+          )}
         </aside>
         {task && (
           <HubTaskModal taskId={taskOpen ? task.id : null} onClose={() => setTaskOpen(false)} />
