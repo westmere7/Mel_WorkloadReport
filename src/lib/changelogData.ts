@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.20.3',
+    date: '2026-12-04',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'VideoView Settings: “Add external videos” is a button in the header that opens a pop-up; every video in the list can be edited or removed, and the list is wider and roomier.',
+      },
+    ],
+  },
+  {
     version: '0.20.2',
     date: '2026-12-04',
     notes: [

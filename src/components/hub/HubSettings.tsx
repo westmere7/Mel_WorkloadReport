@@ -10,6 +10,7 @@ import { MIcon } from '../ui/MIcon'
 import { FaLinkInput } from '../FaLinkInput'
 import { VideoCategoryPicker } from '../VideoCategoryChips'
 import { VideoViewPrefs } from '../VideoViewPrefs'
+import { RemoveVideoDialog } from './RemoveVideoDialog'
 import type { HubVideo } from '../../lib/hubVideos'
 import type { StandaloneVideo } from '../../types'
 
@@ -33,11 +34,10 @@ export function HubSettings({
   /** Opens a task's details — or, with 'assets', straight on its Assets panel (to edit its videos). */
   onOpenTask: (taskId: string, on?: 'details' | 'assets') => void
 }) {
-  const { settings, saveSettings } = useStore()
+  const { settings } = useStore()
   const [editing, setEditing] = useState<StandaloneVideo | null>(null)
-  const [removing, setRemoving] = useState<StandaloneVideo | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [removing, setRemoving] = useState<HubVideo | null>(null)
   const [q, setQ] = useState('')
   const [source, setSource] = useState<'all' | 'task' | 'hub'>('all')
   const [tab, setTabState] = useState<'settings' | 'videos'>(() => {
@@ -69,39 +69,22 @@ export function HubSettings({
   }, [videos, q, source])
   const counts = { all: videos.length, task: videos.filter((v) => !v.standaloneId).length, hub: videos.filter((v) => v.standaloneId).length }
 
-  const remove = async () => {
-    if (!removing) return
-    setBusy(true)
-    setError(null)
-    try {
-      await saveSettings({ ...settings, hubVideos: hubVideos.filter((v) => v.id !== removing.id) })
-      setRemoving(null)
-    } catch (e) {
-      setError(toMessage(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
-    <div className="mx-auto max-w-6xl space-y-8 pb-28 pt-2 md:pb-10">
-      <header>
-        <h1 className="font-display text-[2rem] font-bold leading-tight">VideoView settings</h1>
-        <p className="mt-1.5 text-sm text-muted">
-          Add videos that aren’t part of any task, and see every video VideoView is showing. Videos on tasks are managed on their task.
-        </p>
+    <div className="mx-auto max-w-[96rem] space-y-8 pb-28 pt-2 md:pb-10">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="font-display text-[2rem] font-bold leading-tight">VideoView settings</h1>
+          <p className="mt-1.5 text-sm text-muted">
+            Add videos that aren’t part of any task, and see every video VideoView is showing. Videos on tasks are managed on their task.
+          </p>
+        </div>
+        {/* Adding a video is a pop-up from here (it used to be a card on the page). */}
+        <button type="button" className="btn-primary shrink-0" onClick={() => setAdding(true)}>
+          <Plus className="h-4 w-4" /> Add external videos
+        </button>
       </header>
 
-      {/* ── Add a video ── */}
-      <section className="rounded-3xl bg-card p-5 ring-1 ring-line sm:p-7">
-        <h2 className="text-base font-bold">Add a video</h2>
-        <p className="mt-0.5 text-xs text-muted">A YouTube link (public or unlisted). It shows in VideoView straight away.</p>
-        <div className="mt-5">
-          <VideoForm key="add" all={videos} />
-        </div>
-      </section>
-
-      {/* ── Two tabs under the Add form: All videos (default) | Settings — remembered per browser ── */}
+      {/* ── Two tabs: All videos (default) | Settings — remembered per browser ── */}
       <div role="tablist" aria-label="VideoView settings" className="inline-flex items-center gap-0.5 rounded-xl bg-card p-1 shadow-soft ring-1 ring-line">
         {(
           [
@@ -138,7 +121,7 @@ export function HubSettings({
       {/* ── All videos tab: every video in VideoView ── */}
       {tab === 'videos' && (
       <section className="rounded-3xl bg-card ring-1 ring-line">
-        <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-4 sm:px-7">
+        <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-4 sm:px-8">
           {/* (The tab names the list; here, just what the filters leave.) */}
           <p className="mr-auto text-sm text-muted">
             {rows.length === videos.length ? `${videos.length} video${videos.length === 1 ? '' : 's'}` : `Showing ${rows.length} of ${videos.length}`}
@@ -173,7 +156,6 @@ export function HubSettings({
             )}
           </label>
         </div>
-        {error && <p className="px-7 pt-3 text-sm font-medium text-rmit-red">{error}</p>}
 
         {/* Phones: one card per video (the table needs ~860px). */}
         <ul className="divide-y divide-line md:hidden">
@@ -214,46 +196,29 @@ export function HubSettings({
                     )}
                   </div>
                 </div>
-                {!own && v.taskId && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenTask(v.taskId!, 'assets')}
-                    aria-label={`Edit ${v.title} on its task`}
-                    className="shrink-0 rounded-md p-1.5 text-muted transition hover:bg-subtle hover:text-ink"
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </button>
-                )}
-                {own && (
-                  <div className="flex shrink-0 flex-col gap-1">
-                    <button type="button" onClick={() => setEditing(own)} aria-label={`Edit ${v.title}`} className="rounded-md p-1.5 text-muted transition hover:bg-subtle hover:text-ink">
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                    <button type="button" onClick={() => setRemoving(own)} aria-label={`Remove ${v.title}`} className="rounded-md p-1.5 text-muted transition hover:bg-subtle hover:text-rmit-red">
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                )}
+                <div className="flex shrink-0 flex-col gap-1">
+                  <RowActions v={v} own={own} onEdit={() => (own ? setEditing(own) : onOpenTask(v.taskId!, 'assets'))} onRemove={() => setRemoving(v)} />
+                </div>
               </li>
             )
           })}
           {rows.length === 0 && (
             <li className="px-5 py-10 text-center text-sm text-muted">
-              {videos.length ? 'Nothing matches.' : 'No videos yet — add one above, or put a YouTube link on a task’s asset line.'}
+              {videos.length ? 'Nothing matches.' : 'No videos yet — use Add external videos, or put a YouTube link on a task’s asset line.'}
             </li>
           )}
         </ul>
 
         <div className="hidden overflow-x-auto md:block">
-          <table className="w-full min-w-[860px] text-left text-sm">
+          <table className="w-full min-w-[1040px] text-left text-sm">
             <thead>
               <tr className="whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.12em] text-faint">
-                <th className="py-3 pl-6 pr-3 font-bold sm:pl-7">Video</th>
-                <th className="px-3 py-3 font-bold">Categories</th>
-                <th className="px-3 py-3 font-bold">Source</th>
-                <th className="px-3 py-3 font-bold">Final artwork</th>
-                <th className="px-3 py-3 font-bold">Uploaded</th>
-                <th className="w-20 py-3 pl-3 pr-6 sm:pr-7" aria-label="Actions" />
+                <th className="py-3.5 pl-6 pr-4 font-bold sm:pl-8">Video</th>
+                <th className="px-4 py-3.5 font-bold">Categories</th>
+                <th className="px-4 py-3.5 font-bold">Source</th>
+                <th className="px-4 py-3.5 font-bold">Final artwork</th>
+                <th className="px-4 py-3.5 font-bold">Uploaded</th>
+                <th className="w-24 py-3.5 pl-4 pr-6 sm:pr-8" aria-label="Actions" />
               </tr>
             </thead>
             <tbody className="divide-y divide-line border-t border-line">
@@ -261,14 +226,14 @@ export function HubSettings({
                 const own = v.standaloneId ? hubVideos.find((h) => h.id === v.standaloneId) : undefined
                 return (
                   <tr key={v.key} className="align-middle transition hover:bg-subtle/60">
-                    <td className="py-3 pl-6 pr-3 sm:pl-7">
+                    <td className="py-4 pl-6 pr-4 sm:pl-8">
                       <button type="button" onClick={() => onOpenVideo(v)} title={`Watch ${v.title}`} className="group flex min-w-0 items-center gap-3 text-left">
-                        <img src={ytPoster(v.videoId)} alt="" loading="lazy" className="h-10 w-[72px] shrink-0 rounded-lg object-cover" />
-                        <span className="line-clamp-2 max-w-[22rem] font-semibold transition group-hover:text-rmit-red">{v.title}</span>
+                        <img src={ytPoster(v.videoId)} alt="" loading="lazy" className="h-12 w-[86px] shrink-0 rounded-lg object-cover" />
+                        <span className="line-clamp-2 max-w-[30rem] font-semibold transition group-hover:text-rmit-red">{v.title}</span>
                       </button>
                     </td>
-                    <td className="px-3 py-3">
-                      <div className="flex max-w-[16rem] flex-wrap gap-1">
+                    <td className="px-4 py-4">
+                      <div className="flex max-w-[18rem] flex-wrap gap-1.5">
                         {v.categories.map((c) => (
                           <span key={c} className="inline-flex items-center gap-1 rounded-full bg-subtle py-0.5 pl-1.5 pr-2 text-xs font-medium text-muted">
                             <MIcon name={iconFor(c)} size={14} />
@@ -277,13 +242,13 @@ export function HubSettings({
                         ))}
                       </div>
                     </td>
-                    <td className="px-3 py-3">
+                    <td className="px-4 py-4">
                       {v.taskId ? (
                         <button
                           type="button"
                           onClick={() => onOpenTask(v.taskId!)}
                           title="View the task's details"
-                          className="line-clamp-2 max-w-[14rem] text-left underline decoration-line underline-offset-4 transition hover:decoration-ink"
+                          className="line-clamp-2 max-w-[20rem] text-left underline decoration-line underline-offset-4 transition hover:decoration-ink"
                         >
                           {v.taskName}
                         </button>
@@ -291,7 +256,7 @@ export function HubSettings({
                         <span className="text-muted">Added here{own?.addedBy ? ` · ${own.addedBy}` : ''}</span>
                       )}
                     </td>
-                    <td className="px-3 py-3">
+                    <td className="px-4 py-4">
                       {v.faUrl ? (
                         <a href={v.faUrl} target="_blank" rel="noopener noreferrer" title={v.faUrl} className="inline-flex items-center gap-1.5 text-muted transition hover:text-ink">
                           {linkHost(v.faUrl)}
@@ -301,30 +266,12 @@ export function HubSettings({
                         <span className="text-faint">—</span>
                       )}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3 text-muted">{formatDate(v.date)}</td>
-                    <td className="py-3 pl-3 pr-6 text-right sm:pr-7">
-                      {/* On a task: edit it there (the task opens on its Assets). Added here: edit / remove. */}
-                      {!own && v.taskId && (
-                        <button
-                          type="button"
-                          onClick={() => onOpenTask(v.taskId!, 'assets')}
-                          title="Edit on its task (opens the task’s assets)"
-                          aria-label={`Edit ${v.title} on its task`}
-                          className="rounded-md p-1.5 text-muted transition hover:bg-subtle hover:text-ink"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                      )}
-                      {own && (
-                        <span className="inline-flex items-center gap-0.5">
-                          <button type="button" onClick={() => setEditing(own)} title="Edit" aria-label={`Edit ${v.title}`} className="rounded-md p-1.5 text-muted transition hover:bg-subtle hover:text-ink">
-                            <Pencil className="h-4 w-4" />
-                          </button>
-                          <button type="button" onClick={() => setRemoving(own)} title="Remove from VideoView" aria-label={`Remove ${v.title}`} className="rounded-md p-1.5 text-muted transition hover:bg-subtle hover:text-rmit-red">
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </span>
-                      )}
+                    <td className="whitespace-nowrap px-4 py-4 text-muted">{formatDate(v.date)}</td>
+                    <td className="py-4 pl-4 pr-6 text-right sm:pr-8">
+                      {/* Edit (a task video opens its task's Assets) and remove (a task video asks: link or whole line). */}
+                      <span className="inline-flex items-center gap-0.5">
+                        <RowActions v={v} own={own} onEdit={() => (own ? setEditing(own) : onOpenTask(v.taskId!, 'assets'))} onRemove={() => setRemoving(v)} />
+                      </span>
                     </td>
                   </tr>
                 )
@@ -332,7 +279,7 @@ export function HubSettings({
               {rows.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-7 py-12 text-center text-sm text-muted">
-                    {videos.length ? 'Nothing matches.' : 'No videos yet — add one above, or put a YouTube link on a task’s asset line.'}
+                    {videos.length ? 'Nothing matches.' : 'No videos yet — use Add external videos, or put a YouTube link on a task’s asset line.'}
                   </td>
                 </tr>
               )}
@@ -342,31 +289,16 @@ export function HubSettings({
       </section>
       )}
 
+      <Modal open={adding} onClose={() => setAdding(false)} title="Add external videos" widthClass="max-w-2xl" closeOnBackdrop={false}>
+        <p className="-mt-1 mb-5 text-sm text-muted">A YouTube link (public or unlisted). It shows in VideoView straight away.</p>
+        {adding && <VideoForm key="add" all={videos} onDone={() => setAdding(false)} />}
+      </Modal>
+
       <Modal open={!!editing} onClose={() => setEditing(null)} title="Edit video" widthClass="max-w-2xl">
         {editing && <VideoForm key={editing.id} all={videos} initial={editing} onDone={() => setEditing(null)} />}
       </Modal>
 
-      <Modal
-        open={!!removing}
-        onClose={() => setRemoving(null)}
-        title="Remove video"
-        widthClass="max-w-md"
-        footer={
-          <>
-            <button type="button" className="btn-outline" onClick={() => setRemoving(null)}>
-              Cancel
-            </button>
-            <button type="button" className="btn-primary" onClick={() => void remove()} disabled={busy}>
-              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-              Remove
-            </button>
-          </>
-        }
-      >
-        <p className="text-sm text-muted">
-          Take <b className="font-semibold text-ink">{removing?.title}</b> off VideoView? Only VideoView changes — nothing on YouTube or SharePoint is touched.
-        </p>
-      </Modal>
+      <RemoveVideoDialog video={removing} onClose={() => setRemoving(null)} />
     </div>
   )
 }
@@ -446,7 +378,7 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
     }
     try {
       await saveSettings({ ...settings, hubVideos: initial ? list.map((v) => (v.id === initial.id ? video : v)) : [video, ...list] })
-      if (initial) onDone?.()
+      if (initial || onDone) onDone?.()
       else {
         setUrl('')
         setTitle('')
@@ -547,7 +479,7 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : initial ? null : <Plus className="h-4 w-4" />}
           {initial ? 'Save changes' : 'Add to VideoView'}
         </button>
-        {initial && (
+        {onDone && (
           <button type="button" className="btn-outline" onClick={onDone}>
             Cancel
           </button>
@@ -556,5 +488,31 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
         {error && <p className="text-xs font-medium text-rmit-red">{error}</p>}
       </div>
     </form>
+  )
+}
+
+/** A row's edit / remove icons (every video — a task video's edit opens its task's Assets). */
+function RowActions({ v, own, onEdit, onRemove }: { v: HubVideo; own?: StandaloneVideo; onEdit: () => void; onRemove: () => void }) {
+  return (
+    <>
+      <button
+        type="button"
+        onClick={onEdit}
+        title={own ? 'Edit' : 'Edit on its task (opens the task’s assets)'}
+        aria-label={own ? `Edit ${v.title}` : `Edit ${v.title} on its task`}
+        className="rounded-md p-1.5 text-muted transition hover:bg-subtle hover:text-ink"
+      >
+        <Pencil className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        onClick={onRemove}
+        title={own ? 'Remove from VideoView' : 'Remove… (the video link, or its whole asset line)'}
+        aria-label={`Remove ${v.title}`}
+        className="rounded-md p-1.5 text-muted transition hover:bg-subtle hover:text-rmit-red"
+      >
+        <Trash2 className="h-4 w-4" />
+      </button>
+    </>
   )
 }
