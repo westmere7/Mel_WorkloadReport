@@ -106,7 +106,7 @@ const glyphCache = new Map<string, IconLike>()
 const materialGlyph = (name: string): IconLike => {
   let g = glyphCache.get(name)
   if (!g) {
-    g = ({ className }: { className?: string }) => <MIcon name={name} size={20} className={className} />
+    g = ({ className }: { className?: string }) => <MIcon name={name} size={18} className={className} />
     glyphCache.set(name, g)
   }
   return g
@@ -564,7 +564,7 @@ export function VideosHubPage() {
           setEdgeAwake(false)
         }}
         onClick={(e) => {
-          if ((e.target as HTMLElement).closest('a, button, input, label')) return
+          if ((e.target as HTMLElement).closest('a, button, input, label, [data-keep-open]')) return
           toggleMenu()
         }}
         className={cx('group/side relative hidden shrink-0 cursor-pointer flex-col pb-9 pt-4 transition-[width] duration-300 md:flex', menuOpen ? 'w-[19.25rem] pl-4 pr-4' : 'w-[68px] px-1')}
@@ -588,7 +588,7 @@ export function VideosHubPage() {
         </Link>
 
         {menuOpen ? (
-          <div className="mt-7">{searchBox(true)}</div>
+          <div className="mt-9">{searchBox(true)}</div>
         ) : (
           <button
             type="button"
@@ -598,18 +598,30 @@ export function VideosHubPage() {
             }}
             aria-label="Search videos"
             {...railTip('Search')}
-            className="mx-auto mt-7 flex h-11 w-11 items-center justify-center rounded-full text-muted ring-1 ring-line transition hover:text-ink hover:ring-faint"
+            className="mx-auto mt-9 flex h-11 w-11 items-center justify-center rounded-full text-muted ring-1 ring-line transition hover:text-ink hover:ring-faint"
           >
             <Search className="h-4 w-4" />
           </button>
         )}
 
-        <nav className="hub-scroll mt-6 flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
+        {/* Advanced search (computers): opens down the sidebar, in place of the list. */}
+        {advOpen && menuOpen ? (
+          <AdvancedSearch
+            side
+            value={adv}
+            onChange={setAdv}
+            onClose={() => setAdvOpen(false)}
+            results={filtered.length}
+            categories={(settings.videoCategories ?? []).filter((c) => videos.some((v) => v.categories.includes(c.name)))}
+            facets={facets}
+          />
+        ) : (
+        <nav className="hub-scroll mt-9 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
           {/* Browse by: Category | Time (upload date). Collapsed, one button flips it. */}
           {menuOpen ? (
             // The list's own heading — CATEGORY · TIME in small capitals, the one in use underlined —
             // so it reads as a label for the list, not a control competing with Home.
-            <div role="tablist" aria-label="Browse by" className="mb-2 flex items-center gap-4 px-4">
+            <div role="tablist" aria-label="Browse by" className="mb-3 flex items-center gap-5 px-4">
               {(['category', 'time'] as const).map((m) => (
                 <button
                   key={m}
@@ -712,8 +724,9 @@ export function VideosHubPage() {
             </>
           )}
         </nav>
+        )}
 
-        <div className="mt-6 flex flex-col gap-1.5 pt-2">
+        <div className="mt-6 flex flex-col gap-1 pt-2">
           {canEdit && (
             <Link
               to="/videos/settings"
@@ -721,12 +734,12 @@ export function VideosHubPage() {
               {...railTip('Settings')}
               aria-current={inSettings ? 'page' : undefined}
               className={cx(
-                'flex items-center gap-3.5 rounded-2xl px-4 py-2.5 text-[15px] transition',
-                inSettings ? 'bg-subtle font-semibold text-ink' : 'font-medium text-muted hover:text-ink',
+                'flex items-center gap-4 rounded-2xl px-4 py-2.5 text-sm transition',
+                inSettings ? 'font-semibold text-rmit-red' : 'font-medium text-muted hover:text-ink',
                 !menuOpen && 'justify-center',
               )}
             >
-              <Settings className="h-4 w-4 shrink-0" />
+              <Settings className="h-[18px] w-[18px] shrink-0" />
               {menuOpen && 'Settings'}
             </Link>
           )}
@@ -736,9 +749,9 @@ export function VideosHubPage() {
             title={menuOpen ? (theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode') : undefined}
             {...railTip(theme === 'dark' ? 'Light mode' : 'Dark mode')}
             aria-label="Toggle theme"
-            className={cx('flex items-center gap-3.5 rounded-2xl px-4 py-2.5 text-[15px] font-medium text-muted transition hover:text-ink', !menuOpen && 'justify-center')}
+            className={cx('flex items-center gap-4 rounded-2xl px-4 py-2.5 text-sm font-medium text-muted transition hover:text-ink', !menuOpen && 'justify-center')}
           >
-            {theme === 'dark' ? <Sun className="h-4 w-4 shrink-0" /> : <Moon className="h-4 w-4 shrink-0" />}
+            {theme === 'dark' ? <Sun className="h-[18px] w-[18px] shrink-0" /> : <Moon className="h-[18px] w-[18px] shrink-0" />}
             {menuOpen && (theme === 'dark' ? 'Light mode' : 'Dark mode')}
           </button>
         </div>
@@ -806,7 +819,7 @@ export function VideosHubPage() {
 
           {/* Floats over the page (a dropdown): opening it never pushes the cover or the rows. */}
           {advOpen && (
-            <div className="relative z-30">
+            <div className="relative z-30 md:hidden">
             <div className="absolute inset-x-0 top-0">
             <AdvancedSearch
               value={adv}
@@ -1088,7 +1101,7 @@ export function VideosHubPage() {
 // ── Pieces ──────────────────────────────────────────────────────────────────
 
 function SideHeading({ children, first }: { children: React.ReactNode; first?: boolean }) {
-  return <p className={cx('mb-3 px-4 text-base font-bold text-muted', first ? 'mt-0' : 'mt-10')}>{children}</p>
+  return <p className={cx('mb-3 px-4 text-base font-bold text-muted', first ? 'mt-0' : 'mt-12')}>{children}</p>
 }
 
 function SideItem({
@@ -1117,16 +1130,16 @@ function SideItem({
       aria-label={collapsed ? label : undefined}
       aria-current={active ? 'page' : undefined}
       className={cx(
-        'flex items-center gap-3.5 rounded-2xl px-4 py-3 text-left text-[15px] transition',
+        'flex items-center gap-4 rounded-2xl px-4 py-2.5 text-left text-sm transition',
         collapsed && 'justify-center',
-        // Floating menu: the active item is a solid red pill; the rest are plain text.
-        active ? 'bg-rmit-red font-semibold text-white shadow-md shadow-rmit-red/25' : 'font-medium text-muted hover:text-ink',
+        // The active item is just red (text and icon) — no pill; the rest are plain text.
+        active ? 'font-semibold text-rmit-red' : 'font-medium text-muted hover:text-ink',
       )}
     >
-      <Icon className="h-5 w-5 shrink-0" />
+      <Icon className="h-[18px] w-[18px] shrink-0" />
       {!collapsed && <span className="min-w-0 flex-1 truncate">{label}</span>}
       {!collapsed && count !== undefined && (
-        <span className={cx('shrink-0 text-xs font-semibold tabular-nums', active ? 'text-white/75' : 'text-faint')}>{count}</span>
+        <span className={cx('shrink-0 text-xs font-semibold tabular-nums', active ? 'text-rmit-red' : 'text-faint')}>{count}</span>
       )}
     </button>
   )
@@ -1290,7 +1303,10 @@ function AdvancedSearch({
   results,
   categories,
   facets,
+  side = false,
 }: {
+  /** In the sidebar (computers): stacked, scrolling, in place of the list. */
+  side?: boolean
   value: AdvFilters
   onChange: (v: AdvFilters) => void
   onClose: () => void
@@ -1306,8 +1322,8 @@ function AdvancedSearch({
       on ? 'bg-ink text-card' : 'bg-subtle text-muted hover:text-ink',
     )
   const Group = ({ label, children }: { label: string; children: React.ReactNode }) => (
-    <div className="grid gap-2 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-4">
-      <p className="pt-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-faint">{label}</p>
+    <div className={cx('grid gap-2', !side && 'sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-4')}>
+      <p className={cx('text-[11px] font-bold uppercase tracking-[0.12em] text-faint', !side && 'pt-1.5')}>{label}</p>
       <div className="flex flex-wrap gap-1.5">{children}</div>
     </div>
   )
@@ -1325,54 +1341,59 @@ function AdvancedSearch({
       </button>
     ))
   return (
-    <section aria-label="Advanced search" className="mt-3 space-y-4 rounded-3xl bg-card p-5 shadow-sm ring-1 ring-line sm:p-6">
-      <Group label="Category">
-        {categories.map((c) => (
-          <button key={c.name} type="button" aria-pressed={value.cats.includes(c.name)} onClick={() => toggle('cats', c.name)} className={chip(value.cats.includes(c.name))}>
-            <MIcon name={c.icon} size={14} />
-            {c.name}
-          </button>
-        ))}
-      </Group>
-      {facets.campaigns.length > 0 && <Group label="Campaign">{list('campaigns', facets.campaigns)}</Group>}
-      {facets.squads.length > 0 && <Group label="Squad">{list('squads', facets.squads)}</Group>}
-      {facets.people.length > 0 && <Group label="People">{list('people', facets.people)}</Group>}
-      <Group label="Uploaded">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-          <input
-            type="date"
-            value={value.from}
-            max={value.to || undefined}
-            onChange={(e) => onChange({ ...value, from: e.target.value })}
-            aria-label="Uploaded from"
-            className="rounded-xl border border-line bg-surface px-2.5 py-1.5 text-xs text-ink outline-none [color-scheme:light] focus:border-faint dark:[color-scheme:dark]"
-          />
-          to
-          <input
-            type="date"
-            value={value.to}
-            min={value.from || undefined}
-            onChange={(e) => onChange({ ...value, to: e.target.value })}
-            aria-label="Uploaded to"
-            className="rounded-xl border border-line bg-surface px-2.5 py-1.5 text-xs text-ink outline-none [color-scheme:light] focus:border-faint dark:[color-scheme:dark]"
-          />
-        </div>
-      </Group>
-      <Group label="Final artwork">
-        {seg('fa', [
-          ['any', 'Any'],
-          ['yes', 'Has FA link'],
-          ['no', 'No FA link'],
-        ])}
-      </Group>
-      <Group label="Source">
-        {seg('source', [
-          ['any', 'Any'],
-          ['task', 'On tasks'],
-          ['hub', 'Added here'],
-        ])}
-      </Group>
-      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-4">
+    <section
+      aria-label="Advanced search"
+      data-keep-open
+      className={cx(side ? 'mt-9 flex min-h-0 flex-1 cursor-default flex-col' : 'mt-3 space-y-4 rounded-3xl bg-card p-5 shadow-sm ring-1 ring-line sm:p-6')}
+    >
+      {side && <p className="mb-4 px-2 text-base font-bold text-ink">Filters</p>}
+      <div className={cx(side ? 'hub-scroll min-h-0 flex-1 space-y-5 overflow-y-auto px-2 pb-2' : 'space-y-4')}>
+        <Group label="Category">
+          {categories.map((c) => (
+            <button key={c.name} type="button" aria-pressed={value.cats.includes(c.name)} onClick={() => toggle('cats', c.name)} className={chip(value.cats.includes(c.name))}>
+              <MIcon name={c.icon} size={14} />
+              {c.name}
+            </button>
+          ))}
+        </Group>
+        {facets.campaigns.length > 0 && <Group label="Campaign">{list('campaigns', facets.campaigns)}</Group>}
+        <Group label="Uploaded">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+            <input
+              type="date"
+              value={value.from}
+              max={value.to || undefined}
+              onChange={(e) => onChange({ ...value, from: e.target.value })}
+              aria-label="Uploaded from"
+              className="rounded-xl border border-line bg-surface px-2.5 py-1.5 text-xs text-ink outline-none [color-scheme:light] focus:border-faint dark:[color-scheme:dark]"
+            />
+            to
+            <input
+              type="date"
+              value={value.to}
+              min={value.from || undefined}
+              onChange={(e) => onChange({ ...value, to: e.target.value })}
+              aria-label="Uploaded to"
+              className="rounded-xl border border-line bg-surface px-2.5 py-1.5 text-xs text-ink outline-none [color-scheme:light] focus:border-faint dark:[color-scheme:dark]"
+            />
+          </div>
+        </Group>
+        <Group label="Final artwork">
+          {seg('fa', [
+            ['any', 'Any'],
+            ['yes', 'Has FA link'],
+            ['no', 'No FA link'],
+          ])}
+        </Group>
+        <Group label="Source">
+          {seg('source', [
+            ['any', 'Any'],
+            ['task', 'On tasks'],
+            ['hub', 'Added here'],
+          ])}
+        </Group>
+      </div>
+      <div className={cx('flex flex-wrap items-center justify-end gap-3 border-t border-line pt-4', side && 'mx-2 shrink-0')}>
         <button type="button" onClick={() => onChange(NO_FILTERS)} className="mr-auto text-sm font-semibold text-muted transition hover:text-ink">
           Clear all
         </button>
@@ -1427,10 +1448,10 @@ function RowsSkeleton() {
 
 function SideSkeleton({ collapsed }: { collapsed: boolean }) {
   return (
-    <div aria-hidden className="flex flex-col gap-1.5">
+    <div aria-hidden className="flex flex-col gap-1">
       {[0, 1, 2, 3, 4, 5].map((i) => (
-        <div key={i} className={cx('flex items-center gap-3.5 px-4 py-3', collapsed && 'justify-center')}>
-          <span className="h-5 w-5 shrink-0 animate-pulse rounded-md bg-navy-100 dark:bg-line" />
+        <div key={i} className={cx('flex h-10 items-center gap-4 px-4', collapsed && 'justify-center')}>
+          <span className="h-[18px] w-[18px] shrink-0 animate-pulse rounded-md bg-navy-100 dark:bg-line" />
           {!collapsed && <span className={cx(SKEL, 'h-3.5')} style={{ width: `${55 + ((i * 17) % 35)}%` }} />}
         </div>
       ))}

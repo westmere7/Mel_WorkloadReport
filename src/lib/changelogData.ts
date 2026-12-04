@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.24.2',
+    date: '2026-12-04',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'VideoView sidebar: filters open down the sidebar in place of the list (computers), without Squad and People; the selected item is RMIT-red text instead of a pill; calmer spacing and sizing.',
+      },
+    ],
+  },
+  {
     version: '0.24.1',
     date: '2026-12-04',
     notes: [
