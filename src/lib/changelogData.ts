@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.24.1',
+    date: '2026-12-04',
+    notes: [
+      {
+        kind: 'fixed',
+        text: 'VideoView: scrolling over a hover pop-up scrolls the page (or the row, sideways) instead of being blocked; the pop-up fades away.',
+      },
+    ],
+  },
+  {
     version: '0.24.0',
     date: '2026-12-04',
     notes: [

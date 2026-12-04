@@ -1650,6 +1650,23 @@ function VideoPeek({ v, anchor, onOpen, onClose }: { v: HubVideo; anchor: DOMRec
       ref={ref}
       role="group"
       aria-label={`${v.title} — preview`}
+      // The wheel passes through to what's underneath (the page, or a row sideways), and the
+      // pop-up fades away — its card is moving.
+      onWheel={(e) => {
+        const el = ref.current
+        if (!el) return
+        el.style.pointerEvents = 'none'
+        const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY)
+        const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1
+        let n = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null
+        while (n && n !== document.body) {
+          const cs = getComputedStyle(n)
+          if (sideways ? /auto|scroll/.test(cs.overflowX) && n.scrollWidth > n.clientWidth : /auto|scroll/.test(cs.overflowY) && n.scrollHeight > n.clientHeight) break
+          n = n.parentElement
+        }
+        if (n && n !== document.body) n.scrollBy({ left: e.deltaX * scale, top: e.deltaY * scale })
+        close.current()
+      }}
       style={{ left, top, width: W, transformOrigin: `${anchor.left + anchor.width / 2 - left}px ${anchor.top + anchor.height / 2 - top}px` }}
       className={cx(
         'fixed z-[60] overflow-hidden rounded-[1.6rem] bg-card shadow-[0_24px_70px_rgba(0,0,0,0.55)] ring-1 ring-line transition duration-300 ease-out',
