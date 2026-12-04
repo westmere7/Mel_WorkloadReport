@@ -325,6 +325,7 @@ export function VideosHubPage() {
   const [advOpen, setAdvOpen] = useState(false)
   const advCount =
     (adv.cats.length ? 1 : 0) + (adv.campaigns.length ? 1 : 0) + (adv.squads.length ? 1 : 0) + (adv.people.length ? 1 : 0) +
+    (adv.sizes.length ? 1 : 0) + (adv.lengths.length ? 1 : 0) +
     (adv.from || adv.to ? 1 : 0) + (adv.fa !== 'any' ? 1 : 0) + (adv.source !== 'any' ? 1 : 0)
   const filtered = useMemo(
     () =>
@@ -337,6 +338,8 @@ export function VideosHubPage() {
           (!adv.campaigns.length || adv.campaigns.includes(v.campaign)) &&
           (!adv.squads.length || adv.squads.includes(v.squad)) &&
           (!adv.people.length || v.people.some((pp) => adv.people.includes(pp))) &&
+          (!adv.sizes.length || v.sizes.some((x) => adv.sizes.includes(x))) &&
+          (!adv.lengths.length || v.lengths.some((x) => adv.lengths.includes(x))) &&
           (!adv.from || (!!v.date && v.date >= adv.from)) &&
           (!adv.to || (!!v.date && v.date <= adv.to)) &&
           (adv.fa === 'any' || (adv.fa === 'yes' ? !!v.faUrl : !v.faUrl)) &&
@@ -352,8 +355,20 @@ export function VideosHubPage() {
       for (const v of videos) for (const k of pick(v)) if (k) m.set(k, (m.get(k) ?? 0) + 1)
       return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]))
     }
-    return { campaigns: tally((v) => [v.campaign]), squads: tally((v) => [v.squad]), people: tally((v) => v.people) }
-  }, [videos])
+    const presets = settings.videoHub?.specs ?? { sizes: [], lengths: [] }
+    const inPresetOrder = (list: [string, number][], order: string[]) =>
+      [...list].sort((a, b) => {
+        const ia = order.indexOf(a[0]), ib = order.indexOf(b[0])
+        return (ia < 0 ? 1e6 : ia) - (ib < 0 ? 1e6 : ib) || a[0].localeCompare(b[0])
+      })
+    return {
+      campaigns: tally((v) => [v.campaign]),
+      squads: tally((v) => [v.squad]),
+      people: tally((v) => v.people),
+      sizes: inPresetOrder(tally((v) => v.sizes), presets.sizes),
+      lengths: inPresetOrder(tally((v) => v.lengths), presets.lengths),
+    }
+  }, [videos, settings.videoHub?.specs])
   const timeCounts = useMemo(
     () => Object.fromEntries(TIME_OPTIONS.map((o) => [o.key, videos.filter((v) => inWindow(v, timeWindow(o.key, span))).length])) as Record<TimeKey, number>,
     [videos, span],
@@ -1284,6 +1299,9 @@ function useDragScroll(ref: React.RefObject<HTMLDivElement>) {
 }
 
 interface AdvFilters {
+  /** Specs: the other sizes / lengths a video lists (any one picked matches). */
+  sizes: string[]
+  lengths: string[]
   cats: string[]
   campaigns: string[]
   squads: string[]
@@ -1293,7 +1311,7 @@ interface AdvFilters {
   fa: 'any' | 'yes' | 'no'
   source: 'any' | 'task' | 'hub'
 }
-const NO_FILTERS: AdvFilters = { cats: [], campaigns: [], squads: [], people: [], from: '', to: '', fa: 'any', source: 'any' }
+const NO_FILTERS: AdvFilters = { cats: [], campaigns: [], squads: [], people: [], sizes: [], lengths: [], from: '', to: '', fa: 'any', source: 'any' }
 
 /** Advanced search: narrow by category, campaign, squad, people, upload date, FA link and source. */
 function AdvancedSearch({
@@ -1312,9 +1330,9 @@ function AdvancedSearch({
   onClose: () => void
   results: number
   categories: { name: string; icon: string }[]
-  facets: { campaigns: [string, number][]; squads: [string, number][]; people: [string, number][] }
+  facets: { campaigns: [string, number][]; squads: [string, number][]; people: [string, number][]; sizes: [string, number][]; lengths: [string, number][] }
 }) {
-  const toggle = (key: 'cats' | 'campaigns' | 'squads' | 'people', k: string) =>
+  const toggle = (key: 'cats' | 'campaigns' | 'squads' | 'people' | 'sizes' | 'lengths', k: string) =>
     onChange({ ...value, [key]: value[key].includes(k) ? value[key].filter((x) => x !== k) : [...value[key], k] })
   const chip = (on: boolean) =>
     cx(
@@ -1327,7 +1345,7 @@ function AdvancedSearch({
       <div className="flex flex-wrap gap-1.5">{children}</div>
     </div>
   )
-  const list = (key: 'campaigns' | 'squads' | 'people', items: [string, number][]) =>
+  const list = (key: 'campaigns' | 'squads' | 'people' | 'sizes' | 'lengths', items: [string, number][]) =>
     items.map(([k, n]) => (
       <button key={k} type="button" aria-pressed={value[key].includes(k)} onClick={() => toggle(key, k)} className={chip(value[key].includes(k))}>
         {k}
@@ -1357,6 +1375,9 @@ function AdvancedSearch({
           ))}
         </Group>
         {facets.campaigns.length > 0 && <Group label="Campaign">{list('campaigns', facets.campaigns)}</Group>}
+        {/* Specs: the other versions in the FA folder (only those some video lists). */}
+        {facets.sizes.length > 0 && <Group label="Other sizes">{list('sizes', facets.sizes)}</Group>}
+        {facets.lengths.length > 0 && <Group label="Other lengths">{list('lengths', facets.lengths)}</Group>}
         <Group label="Uploaded">
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
             <input
