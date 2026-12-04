@@ -12,6 +12,7 @@ import {
   Settings,
   LayoutGrid,
   Moon,
+  Pencil,
   Play,
   Search,
   Sun,
@@ -24,6 +25,7 @@ import {
   Clock,
   SlidersHorizontal,
   Tags,
+  Trash2,
 } from 'lucide-react'
 import { YtPlayer } from '../components/hub/YtPlayer'
 import { VideoDetail } from '../components/hub/VideoDetail'
@@ -32,7 +34,9 @@ import { useStore } from '../data/store'
 import { MIcon } from '../components/ui/MIcon'
 import { isModalOpen } from '../components/ui/Modal'
 import { HubTaskModal } from '../components/hub/HubTaskModal'
-import { HubSettings } from '../components/hub/HubSettings'
+import { HubSettings, VideoForm } from '../components/hub/HubSettings'
+import { RemoveVideoDialog } from '../components/hub/RemoveVideoDialog'
+import { Modal } from '../components/ui/Modal'
 import { useAuth } from '../lib/auth'
 import { BrandDivider, HubLockup, HubWordmark, previewBrandVariant } from '../components/hub/HubBrand'
 import { loadYouTubeApi, ytPoster } from '../lib/youtube'
@@ -89,6 +93,9 @@ const inWindow = (v: HubVideo, [a, b]: [string, string]) => !!v.date && v.date >
 
 /** Opens a task's details over the hub (the cards' "Open task"). */
 const OpenTaskContext = createContext<(taskId: string) => void>(() => {})
+
+/** Signed-in actions on a card: edit / remove the video (null when signed out). */
+const CardActionsContext = createContext<{ edit: (v: HubVideo) => void; remove: (v: HubVideo) => void } | null>(null)
 
 /** Sidebar glyph: a lucide icon, or a category's Material icon (Settings → Videos Hub). */
 type IconLike = LucideIcon | ((p: { className?: string }) => React.ReactElement)
@@ -168,6 +175,18 @@ export function VideosHubPage() {
     setTaskStartOn(on)
     setTaskId(id)
   }
+  // Signed-in card actions: edit (a task video opens its task's Assets; one added in
+  // VideoView opens its form) and remove (see RemoveVideoDialog).
+  const [removing, setRemoving] = useState<HubVideo | null>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const cardActions = useMemo(
+    () => ({
+      edit: (v: HubVideo) => (v.standaloneId ? setEditingId(v.standaloneId) : v.taskId && openTaskOn(v.taskId, 'assets')),
+      remove: (v: HubVideo) => setRemoving(v),
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
   const [brandVariant] = useState(previewBrandVariant)
   const { theme, toggle: toggleTheme } = useTheme()
   const [query, setQuery] = useState('')
@@ -257,6 +276,7 @@ export function VideosHubPage() {
 
   // Categories in Settings order (only those with videos); a video counts in each of its categories.
   const { settings, loading } = useStore()
+  const editingVideo = editingId ? (settings.hubVideos ?? []).find((v) => v.id === editingId) : undefined
   // Default theme (Settings → VideoView) for people who haven't picked one; remembered so
   // the next visit's first paint already uses it (index.html reads mwr.hub.defaultTheme).
   const defaultTheme = settings.videoHub?.defaultTheme ?? 'dark'
@@ -351,6 +371,7 @@ export function VideosHubPage() {
 
   return (
     <OpenTaskContext.Provider value={openTaskOn}>
+    <CardActionsContext.Provider value={canEdit ? cardActions : null}>
     <div className="hub flex h-screen gap-4 overflow-hidden bg-surface p-3 text-ink sm:gap-5 sm:p-5">
       {/* ── Sidebar card: brand · Home · categories · recently watched ── */}
       {/* Floating: no panel behind it — items sit on the page, the active one a red pill. */}
@@ -855,7 +876,12 @@ export function VideosHubPage() {
 
       {open && <VideoDetail video={open} all={videos} onSwitch={openVideo} onClose={() => setOpen(null)} />}
       <HubTaskModal taskId={taskId} startOn={taskStartOn} onClose={() => setTaskId(null)} />
+      <RemoveVideoDialog video={removing} onClose={() => setRemoving(null)} />
+      <Modal open={!!editingVideo} onClose={() => setEditingId(null)} title="Edit video" widthClass="max-w-2xl">
+        {editingVideo && <VideoForm key={editingVideo.id} all={videos} initial={editingVideo} onDone={() => setEditingId(null)} />}
+      </Modal>
     </div>
+    </CardActionsContext.Provider>
     </OpenTaskContext.Provider>
   )
 }
@@ -1121,12 +1147,17 @@ function ArrowBtn({ side, onClick }: { side: 'left' | 'right'; onClick: () => vo
  * shows an "Open FA folder" pill over the bottom of the video — over it, never below, so
  * the card never changes size. Click → details.
  */
+/** The hover icon buttons on a card's top corners (edit, remove — signed in). */
+const CARD_ICON =
+  'absolute top-2.5 z-10 flex h-8 w-8 -translate-y-1 items-center justify-center rounded-full bg-black/65 text-white opacity-0 backdrop-blur transition duration-200 hover:bg-black/85 focus-visible:translate-y-0 focus-visible:opacity-100 group-hover:translate-y-0 group-hover:opacity-100'
+
 /** The hover pills on a card (FA folder, task). */
 const CARD_PILL =
   'absolute bottom-2.5 z-10 inline-flex translate-y-1 items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-xs font-semibold text-white opacity-0 backdrop-blur transition duration-200 hover:bg-black/80 focus-visible:translate-y-0 focus-visible:opacity-100 group-hover:translate-y-0 group-hover:opacity-100'
 
 function VideoCard({ v, onOpen, fluid }: { v: HubVideo; onOpen: (v: HubVideo) => void; fluid?: boolean }) {
   const openTask = useContext(OpenTaskContext)
+  const actions = useContext(CardActionsContext)
   const [preview, setPreview] = useState(false)
   const [showing, setShowing] = useState(false)
   const timer = useRef(0)
@@ -1161,6 +1192,23 @@ function VideoCard({ v, onOpen, fluid }: { v: HubVideo; onOpen: (v: HubVideo) =>
             </span>
           )}
         </button>
+        {/* Signed in, on hover: edit (top-left) and remove (top-right). */}
+        {actions && (
+          <>
+            <button
+              type="button"
+              onClick={() => actions.edit(v)}
+              title={v.standaloneId ? 'Edit video' : 'Edit on its task (opens the task’s assets)'}
+              aria-label={`Edit ${v.title}`}
+              className={cx(CARD_ICON, 'left-2.5')}
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
+            <button type="button" onClick={() => actions.remove(v)} title="Remove…" aria-label={`Remove ${v.title}`} className={cx(CARD_ICON, 'right-2.5 hover:!bg-rmit-red')}>
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </>
+        )}
         {/* On hover: the FA folder (left) and the task it came from (right). */}
         {v.faUrl && (
           <a href={v.faUrl} target="_blank" rel="noopener noreferrer" title={v.faUrl} className={cx(CARD_PILL, 'left-2.5')}>

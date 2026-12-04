@@ -372,7 +372,7 @@ export function HubSettings({
 }
 
 /** Add (no `initial`) or edit a hub video: YouTube link (checked), title, categories, FA link, date, description. */
-function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?: StandaloneVideo; onDone?: () => void }) {
+export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?: StandaloneVideo; onDone?: () => void }) {
   const { settings, saveSettings } = useStore()
   const { user } = useAuth()
   const [url, setUrl] = useState(initial?.url ?? '')

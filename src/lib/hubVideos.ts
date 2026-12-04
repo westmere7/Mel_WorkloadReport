@@ -39,6 +39,9 @@ export interface HubVideo {
   demo?: boolean
   /** Added straight to the hub (settings.hubVideos) — its id there. */
   standaloneId?: string
+  /** On a task: the asset line it's on, and its own id within that line's videos. */
+  lineId?: string
+  entryId?: string
 }
 
 /** Where videos saved before categories existed (or whose categories were all removed) go. */
@@ -85,6 +88,8 @@ export function videosFromTasks(
             category: names[0],
             description: v.description || t.note || undefined,
             taskId: t.id,
+            lineId: line.id,
+            entryId: v.id,
             taskName: t.name,
             campaign: t.campaign,
             squad: t.squad,
