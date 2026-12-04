@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.20.2',
+    date: '2026-12-04',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'VideoView: the “Back to dashboard” button is gone from its menu and the phone bar.',
+      },
+    ],
+  },
+  {
     version: '0.20.1',
     date: '2026-12-04',
     notes: [

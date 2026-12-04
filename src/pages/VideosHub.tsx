@@ -1,7 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
-  ArrowLeft,
   ArrowRightLeft,
   ChevronDown,
   ChevronLeft,
@@ -549,15 +548,6 @@ export function VideosHubPage() {
             {theme === 'dark' ? <Sun className="h-4 w-4 shrink-0" /> : <Moon className="h-4 w-4 shrink-0" />}
             {menuOpen && (theme === 'dark' ? 'Light mode' : 'Dark mode')}
           </button>
-          <Link
-            to="/"
-            title={menuOpen ? 'Back to the GCMC Dashboard' : undefined}
-            {...railTip('Back to dashboard')}
-            className={cx('flex items-center gap-3.5 rounded-2xl px-4 py-2.5 text-[15px] font-medium text-muted transition hover:text-ink', !menuOpen && 'justify-center')}
-          >
-            <ArrowLeft className="h-4 w-4 shrink-0" />
-            {menuOpen && 'Back to dashboard'}
-          </Link>
         </div>
 
         {/* Show / hide the menu: a hairline along the menu's right edge with a small round
@@ -874,9 +864,6 @@ export function VideosHubPage() {
         <DockBtn label="Theme" onClick={toggleTheme}>
           {theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
         </DockBtn>
-        <Link to="/" aria-label="Back to dashboard" className="flex h-11 w-11 items-center justify-center rounded-full text-white/70 transition hover:text-white">
-          <ArrowLeft className="h-5 w-5" />
-        </Link>
       </nav>
 
       {open && <VideoDetail video={open} all={videos} onSwitch={openVideo} onClose={() => setOpen(null)} actions={canEdit ? cardActions : null} />}
