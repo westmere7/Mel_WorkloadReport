@@ -137,17 +137,21 @@ export function VideoSpecsPicker({ value, onChange, block = false, label = 'Othe
   )
 }
 
-/** Settings → VideoView → Available specs: the two preset lists (add / remove). */
-export function SpecPresetsEditor({ value, onChange }: { value: Specs; onChange: (v: Specs) => void }) {
-  return (
-    <div className="grid gap-4 md:grid-cols-2">
-      <PresetList title="Sizes" placeholder="e.g. 4:3, 1920×1080" items={value.sizes} onChange={(sizes) => onChange({ ...value, sizes })} />
-      <PresetList title="Lengths" placeholder="e.g. 10s, 2 min" items={value.lengths} onChange={(lengths) => onChange({ ...value, lengths })} />
-    </div>
-  )
-}
-
-function PresetList({ title, placeholder, items, onChange }: { title: string; placeholder: string; items: string[]; onChange: (v: string[]) => void }) {
+/** Settings → VideoView: one preset list (sizes or lengths) — add / remove. */
+export function PresetList({
+  title,
+  placeholder,
+  items,
+  onChange,
+  bare = false,
+}: {
+  title: string
+  placeholder: string
+  items: string[]
+  onChange: (v: string[]) => void
+  /** Inside another panel: no panel of its own. */
+  bare?: boolean
+}) {
   const [draft, setDraft] = useState('')
   const add = () => {
     const v = draft.trim()
@@ -156,14 +160,14 @@ function PresetList({ title, placeholder, items, onChange }: { title: string; pl
     setDraft('')
   }
   return (
-    <div className="rounded-xl bg-subtle px-4 py-3">
-      <p className="text-sm font-medium text-ink">{title}</p>
-      <div className="mt-2 flex flex-wrap gap-1.5">
+    <div className={bare ? '' : 'rounded-xl bg-subtle px-4 py-3'}>
+      <p className={bare ? 'text-[11px] font-bold uppercase tracking-[0.12em] text-faint' : 'text-sm font-bold text-ink'}>{title}</p>
+      <div className="mt-2.5 flex flex-wrap gap-2">
         {items.map((x) => (
-          <span key={x} className="inline-flex items-center gap-1 rounded-full bg-card py-1 pl-2.5 pr-1 text-xs font-semibold text-ink ring-1 ring-line">
+          <span key={x} className="inline-flex items-center gap-1.5 rounded-full bg-card py-1.5 pl-3.5 pr-1.5 text-sm font-semibold text-ink ring-1 ring-line">
             {x}
             <button type="button" onClick={() => onChange(items.filter((i) => i !== x))} aria-label={`Remove ${x}`} className="rounded-full p-0.5 text-faint transition hover:text-rmit-red">
-              <X className="h-3 w-3" />
+              <X className="h-3.5 w-3.5" />
             </button>
           </span>
         ))}

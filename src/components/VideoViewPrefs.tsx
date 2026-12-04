@@ -1,7 +1,7 @@
 import { useStore } from '../data/store'
 import { cx } from '../lib/format'
 import { VideoCategoriesEditor } from './VideoCategoriesEditor'
-import { SpecPresetsEditor } from './VideoSpecs'
+import { PresetList } from './VideoSpecs'
 import { DEFAULT_SETTINGS } from '../constants'
 import type { VideoHubPrefs } from '../types'
 
@@ -41,18 +41,26 @@ export function VideoViewPrefs() {
         />
       </Row>
       <div>
-        <h4 className="text-sm font-bold text-ink">Available specs</h4>
+        <h4 className="text-sm font-bold text-ink">Specs & categories</h4>
         <p className="mb-3 text-xs text-muted">
-          The other sizes and lengths a video can say it comes in (they sit in its FA folder, not uploaded). Each video picks from these when it’s added.
+          What each video picks from when it’s added: the other sizes and lengths in its FA folder (not uploaded), and its categories.
         </p>
-        <SpecPresetsEditor value={prefs.specs} onChange={(specs) => set({ specs })} />
-      </div>
-      <div>
-        <h4 className="text-sm font-bold text-ink">Categories</h4>
-        <p className="mb-3 text-xs text-muted">
-          In sidebar order. Each video picks one or more when it’s added (new ones can be made there too). Renaming updates every video.
-        </p>
-        <VideoCategoriesEditor />
+        {/* Two panels side by side (stacked when narrow): the specs (sizes + lengths) and the categories. */}
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(340px,1fr))] items-start gap-4">
+          <div className="space-y-4 rounded-xl bg-subtle px-4 py-3">
+            <div>
+              <p className="text-sm font-bold text-ink">Specs</p>
+              <p className="text-[11px] text-muted">Other versions a video can list — in its FA folder, not uploaded.</p>
+            </div>
+            <PresetList bare title="Sizes" placeholder="e.g. 4:3, 1920×1080" items={prefs.specs.sizes} onChange={(sizes) => set({ specs: { ...prefs.specs, sizes } })} />
+            <PresetList bare title="Lengths" placeholder="e.g. 10s, 2 min" items={prefs.specs.lengths} onChange={(lengths) => set({ specs: { ...prefs.specs, lengths } })} />
+          </div>
+          <div className="rounded-xl bg-subtle px-4 py-3">
+            <p className="text-sm font-bold text-ink">Categories</p>
+            <p className="mb-2.5 text-[11px] text-muted">In sidebar order; renaming updates every video. New ones can be made where videos are added too.</p>
+            <VideoCategoriesEditor />
+          </div>
+        </div>
       </div>
     </div>
   )

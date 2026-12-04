@@ -26,6 +26,20 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.22.1',
+    date: '2026-12-04',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'Final artwork links name the SharePoint folder (“[CP] Melbourne”, “Design2026 · Documents”) instead of “AllItems.aspx”.',
+      },
+      {
+        kind: 'improved',
+        text: 'Settings → VideoView: Specs (sizes + lengths) and Categories side by side, with bigger chips.',
+      },
+    ],
+  },
+  {
     version: '0.22.0',
     date: '2026-12-04',
     notes: [

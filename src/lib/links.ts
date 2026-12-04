@@ -149,11 +149,62 @@ export function linkHost(url: string): string {
   }
 }
 
+const safeDecode = (s: string) => {
+  try {
+    return decodeURIComponent(s)
+  } catch {
+    return s
+  }
+}
+
+/** SharePoint shows its default library ("Shared Documents") as "Documents". */
+const spLibrary = (s: string) => (/^shared documents$/i.test(s) ? 'Documents' : s)
+
+/**
+ * SharePoint links name the folder in the URL, not on the page we can't read (it needs a
+ * sign-in): a folder view carries it in ?id= (or the older ?RootFolder=), a file in ?file=,
+ * and a bare library view (…/Shared Documents/Forms/AllItems.aspx) is the library itself.
+ * Sharing links (/:f:/s/Site/<token>) hide it — those give the site. null = not SharePoint.
+ */
+function sharePointLabel(u: URL): string | null {
+  if (!u.hostname.toLowerCase().endsWith('sharepoint.com')) return null
+  const q = (k: string) => {
+    for (const [key, v] of u.searchParams) if (key.toLowerCase() === k) return v
+    return ''
+  }
+  const file = q('file')
+  if (file) return file
+  const segs = u.pathname.split('/').filter(Boolean).map(safeDecode)
+  const site = segs[0] === 'sites' || segs[0] === 'teams' ? segs[1] : ''
+  const folder = (q('id') || q('rootfolder')).split('/').filter(Boolean)
+  if (folder.length) {
+    // "/sites/Design2026/Shared Documents" alone → the library; deeper → the last folder.
+    const atLibrary = folder.length <= 3 && (folder[0] === 'sites' || folder[0] === 'teams')
+    const last = folder[folder.length - 1]
+    return atLibrary ? [site, spLibrary(last)].filter(Boolean).join(' · ') : last
+  }
+  // A library / list view page: …/<Library>/Forms/AllItems.aspx
+  const forms = segs.findIndex((s) => s.toLowerCase() === 'forms')
+  if (forms > 0 && /\.aspx$/i.test(segs[segs.length - 1] ?? '')) return [site, spLibrary(segs[forms - 1])].filter(Boolean).join(' · ')
+  // Sharing link: /:f:/s/<Site>/<token> (f folder, w Word, p PowerPoint, x Excel, b PDF…)
+  const kind = /^:([a-z]):$/i.exec(segs[0] ?? '')?.[1]?.toLowerCase()
+  if (kind) {
+    const s = segs[1] === 's' || segs[1] === 't' ? segs[2] : ''
+    const what = kind === 'f' ? 'Folder' : 'File'
+    return s ? `${what} in ${s}` : `Shared ${what.toLowerCase()}`
+  }
+  // Plain path to a file or folder: last segment that isn't a .aspx page.
+  const last = segs.filter((s) => !/\.aspx$/i.test(s)).pop()
+  return last ? spLibrary(last) : site || null
+}
+
 /** A readable default name from a URL: the last meaningful path segment, else the host. */
 export function labelFromUrl(url: string): string {
   try {
     const u = new URL(url)
-    const segs = u.pathname.split('/').filter(Boolean).map((s) => decodeURIComponent(s))
+    const sp = sharePointLabel(u)
+    if (sp) return sp
+    const segs = u.pathname.split('/').filter(Boolean).map(safeDecode)
     // SharePoint sharing links (/:f:/s/…/<token>) end in an opaque token — skip those.
     const meaningful = segs.filter((s) => !/^:[a-z]:$/i.test(s) && !/^[A-Za-z0-9_-]{20,}$/.test(s))
     const last = meaningful[meaningful.length - 1]
