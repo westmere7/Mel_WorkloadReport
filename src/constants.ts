@@ -529,6 +529,10 @@ export const cleanList = (raw: unknown): string[] => {
 /** Settings → VideoView → Hover preview (Pop-up): the wait before a pop-up opens, in ms. */
 export const DEFAULT_PEEK_DELAY = 700
 export const MAX_PEEK_DELAY = 3000
+/** Settings → VideoView → Cover rotation, in seconds (0 = off; otherwise MIN_COVER_ROTATE–MAX_COVER_ROTATE). */
+export const DEFAULT_COVER_ROTATE = 12
+export const MIN_COVER_ROTATE = 5
+export const MAX_COVER_ROTATE = 120
 
 export function normalizeVideoHubPrefs(raw: unknown): VideoHubPrefs {
   const r = (raw ?? {}) as Partial<VideoHubPrefs>
@@ -538,6 +542,12 @@ export function normalizeVideoHubPrefs(raw: unknown): VideoHubPrefs {
     defaultTheme: r.defaultTheme === 'light' || r.defaultTheme === 'system' ? r.defaultTheme : 'dark',
     hoverStyle: r.hoverStyle === 'card' ? 'card' : 'popup',
     thumbSize: r.thumbSize === 'small' || r.thumbSize === 'large' ? r.thumbSize : 'medium',
+    coverRotate:
+      typeof r.coverRotate === 'number' && Number.isFinite(r.coverRotate)
+        ? r.coverRotate <= 0
+          ? 0
+          : Math.round(Math.min(MAX_COVER_ROTATE, Math.max(MIN_COVER_ROTATE, r.coverRotate)))
+        : DEFAULT_COVER_ROTATE,
     peekDelay: typeof r.peekDelay === 'number' && Number.isFinite(r.peekDelay) ? Math.round(Math.min(MAX_PEEK_DELAY, Math.max(0, r.peekDelay))) : DEFAULT_PEEK_DELAY,
     // Never saved yet → the starting presets; an emptied list stays empty.
     specs: {
@@ -585,7 +595,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   chartGroups: { asset: [], type: [] },
   customHolidays: [],
   videoCategories: DEFAULT_VIDEO_CATEGORIES.map((c) => ({ ...c })),
-  videoHub: { titleSource: 'youtube', defaultTheme: 'dark', hoverStyle: 'popup', peekDelay: DEFAULT_PEEK_DELAY, thumbSize: 'medium', specs: { sizes: [...DEFAULT_VIDEO_SPECS.sizes], lengths: [...DEFAULT_VIDEO_SPECS.lengths] } },
+  videoHub: { titleSource: 'youtube', defaultTheme: 'dark', hoverStyle: 'popup', peekDelay: DEFAULT_PEEK_DELAY, thumbSize: 'medium', coverRotate: DEFAULT_COVER_ROTATE, specs: { sizes: [...DEFAULT_VIDEO_SPECS.sizes], lengths: [...DEFAULT_VIDEO_SPECS.lengths] } },
   hubVideos: [],
 }
 

@@ -2,7 +2,7 @@ import { useStore } from '../data/store'
 import { cx } from '../lib/format'
 import { VideoCategoriesEditor } from './VideoCategoriesEditor'
 import { PresetList } from './VideoSpecs'
-import { DEFAULT_SETTINGS, MAX_PEEK_DELAY } from '../constants'
+import { DEFAULT_SETTINGS, MAX_COVER_ROTATE, MAX_PEEK_DELAY, MIN_COVER_ROTATE } from '../constants'
 import { useEffect, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import type { VideoHubPrefs } from '../types'
@@ -54,9 +54,34 @@ export function VideoViewPrefs() {
           onChange={(v) => v !== prefs.thumbSize && set({ thumbSize: v })}
         />
       </Row>
+      <Row
+        title="Cover rotation"
+        description={`Home’s featured video moves on to the next one every so many seconds (0 = never). The next one loads first, so it fades in with no wait. It pauses while someone hovers the cover or turns its sound on.`}
+      >
+        <SecondsField
+          id="cover-rotate"
+          label="Every"
+          ariaLabel="Cover rotation in seconds (0 = off)"
+          seconds={prefs.coverRotate}
+          min={MIN_COVER_ROTATE}
+          max={MAX_COVER_ROTATE}
+          off
+          onChange={(coverRotate) => coverRotate !== prefs.coverRotate && set({ coverRotate })}
+        />
+      </Row>
       <Row title="Hover preview" description="What resting the mouse on a video does (computers only — phones and tablets open the video on a tap). Pop-up: a bigger player with the video’s details. In card: a silent preview inside the card.">
         <div className="flex flex-wrap items-center gap-3">
-          {prefs.hoverStyle === 'popup' && <DelayInput ms={prefs.peekDelay} onChange={(peekDelay) => peekDelay !== prefs.peekDelay && set({ peekDelay })} />}
+          {prefs.hoverStyle === 'popup' && (
+            <SecondsField
+              id="peek-delay"
+              label="Delay"
+              ariaLabel="Pop-up delay in seconds"
+              seconds={prefs.peekDelay / 1000}
+              max={MAX_PEEK_DELAY / 1000}
+              step={0.1}
+              onChange={(sec) => Math.round(sec * 1000) !== prefs.peekDelay && set({ peekDelay: Math.round(sec * 1000) })}
+            />
+          )}
           <Segmented
             label="Hover preview"
             value={prefs.hoverStyle}
@@ -94,44 +119,67 @@ export function VideoViewPrefs() {
   )
 }
 
-/** The pop-up's delay, typed in seconds (0–3). Small ✓ / ✕ appear once it's changed (Enter / Esc too). */
-function DelayInput({ ms, onChange }: { ms: number; onChange: (ms: number) => void }) {
-  const saved = String(ms / 1000)
+/**
+ * A number of seconds, typed (min–max; `off` lets 0 mean "never"). Small ✓ / ✕ appear to its
+ * left once it's changed (Enter / Esc too) — on the left, so the box itself never moves.
+ */
+function SecondsField({
+  id,
+  label,
+  ariaLabel,
+  seconds,
+  min = 0,
+  max,
+  step = 1,
+  off = false,
+  onChange,
+}: {
+  id: string
+  label: string
+  ariaLabel: string
+  seconds: number
+  min?: number
+  max: number
+  step?: number
+  off?: boolean
+  onChange: (seconds: number) => void
+}) {
+  const saved = String(seconds)
   const [draft, setDraft] = useState(saved)
-  useEffect(() => setDraft(String(ms / 1000)), [ms])
+  useEffect(() => setDraft(String(seconds)), [seconds])
   const n = Number(draft.replace(',', '.'))
-  const valid = draft.trim() !== '' && Number.isFinite(n) && n >= 0 && n * 1000 <= MAX_PEEK_DELAY
+  const valid = draft.trim() !== '' && Number.isFinite(n) && ((off && n === 0) || (n >= min && n <= max))
   const dirty = draft !== saved
   const save = () => {
     if (!valid) return
-    const next = Math.round(n * 1000)
-    setDraft(String(next / 1000))
-    onChange(next)
+    const next = Math.round(n / step) * step
+    const clean = Number(next.toFixed(3))
+    setDraft(String(clean))
+    onChange(clean)
   }
   const discard = () => setDraft(saved)
   const small = 'flex h-7 w-7 items-center justify-center rounded-md transition disabled:cursor-not-allowed disabled:opacity-40'
   return (
     <div className="flex items-center gap-2 text-sm text-muted">
-      {/* Only while changed; on the left, so the box itself never moves (the controls sit at the row's right edge). */}
       {dirty && (
-      <span className="flex gap-1">
-        <button type="button" onClick={save} disabled={!valid} title="Save delay" aria-label="Save delay" className={cx(small, 'bg-rmit-navy text-white hover:bg-navy-700 dark:bg-navy-300 dark:hover:bg-navy-200')}>
-          <Check className="h-3.5 w-3.5" strokeWidth={3} />
-        </button>
-        <button type="button" onClick={discard} title="Discard change" aria-label="Discard change" className={cx(small, 'bg-card text-muted shadow-soft hover:text-ink')}>
-          <X className="h-3.5 w-3.5" strokeWidth={2.5} />
-        </button>
-      </span>
+        <span className="flex gap-1">
+          <button type="button" onClick={save} disabled={!valid} title="Save" aria-label={`Save ${label.toLowerCase()}`} className={cx(small, 'bg-rmit-navy text-white hover:bg-navy-700 dark:bg-navy-300 dark:hover:bg-navy-200')}>
+            <Check className="h-3.5 w-3.5" strokeWidth={3} />
+          </button>
+          <button type="button" onClick={discard} title="Discard change" aria-label={`Discard ${label.toLowerCase()} change`} className={cx(small, 'bg-card text-muted shadow-soft hover:text-ink')}>
+            <X className="h-3.5 w-3.5" strokeWidth={2.5} />
+          </button>
+        </span>
       )}
-      <label htmlFor="peek-delay">Delay</label>
+      <label htmlFor={id}>{label}</label>
       <span className={cx('flex items-center rounded-lg bg-card pr-2.5 shadow-soft', dirty && !valid && 'ring-1 ring-rmit-red')}>
         <input
-          id="peek-delay"
+          id={id}
           type="number"
           inputMode="decimal"
-          min={0}
-          max={MAX_PEEK_DELAY / 1000}
-          step={0.1}
+          min={off ? 0 : min}
+          max={max}
+          step={step}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -144,8 +192,8 @@ function DelayInput({ ms, onChange }: { ms: number; onChange: (ms: number) => vo
               discard()
             }
           }}
-          aria-label="Pop-up delay in seconds"
-          title="0 to 3 seconds"
+          aria-label={ariaLabel}
+          title={off ? `0 (off), or ${min} to ${max} seconds` : `${min} to ${max} seconds`}
           className="h-9 w-14 rounded-lg bg-transparent pl-2.5 text-right text-sm font-semibold text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         />
         <span className="pl-1 text-sm text-faint">s</span>

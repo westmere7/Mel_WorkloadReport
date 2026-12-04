@@ -26,6 +26,20 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.24.0',
+    date: '2026-12-04',
+    notes: [
+      {
+        kind: 'new',
+        text: 'VideoView: the Home cover moves on by itself — Settings → VideoView → Cover rotation (seconds; 0 = off). The next video loads first and crossfades in, so there’s no wait; it pauses while the cover is hovered or has its sound on.',
+      },
+      {
+        kind: 'improved',
+        text: 'VideoView: the sidebar search just says “Search <category>” (no chip); Recently watched drops its play arrows.',
+      },
+    ],
+  },
+  {
     version: '0.23.0',
     date: '2026-12-04',
     notes: [

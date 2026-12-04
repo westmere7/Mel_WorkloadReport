@@ -376,6 +376,69 @@ export function VideosHubPage() {
     clearFilter()
   }
   const gridMode = Boolean(category || timeRange || q || advCount)
+
+  // ── Cover rotation ─────────────────────────────────────────────────────────
+  // Two FIXED layers: the cover on show, and the next one loading hidden beneath it (a few
+  // seconds early). Once the next one is actually playing it fades in over the current one,
+  // which then unloads — so a change never waits on YouTube. Fixed layers, because moving a
+  // playing iframe in the page would reload it. Every Settings → VideoView → Cover rotation
+  // seconds (0 = off); it holds while the cover is hovered, has its sound on, a video is open,
+  // or the tab is in the background.
+  const [layers, setLayers] = useState<[CoverLayer, CoverLayer]>([null, null])
+  const [cur, setCur] = useState<0 | 1>(0)
+  const [outgoing, setOutgoing] = useState<0 | 1 | null>(null)
+  const [coverHover, setCoverHover] = useState(false)
+  const [pageHidden, setPageHidden] = useState(() => typeof document !== 'undefined' && document.hidden)
+  useEffect(() => {
+    const vis = () => setPageHidden(document.hidden)
+    document.addEventListener('visibilitychange', vis)
+    return () => document.removeEventListener('visibilitychange', vis)
+  }, [])
+  const other = (1 - cur) as 0 | 1
+  const target = cover?.key ?? null
+  const rotateEvery = settings.videoHub?.coverRotate ?? 0
+  // The cover to show: first load into the current layer; a new pick loads into the other one.
+  useEffect(() => {
+    if (!target || outgoing !== null) return
+    if (!layers[cur]) return setLayers((ls) => withLayer(ls, cur, { key: target, ready: false }))
+    if (layers[cur]!.key === target || layers[other]?.key === target) return
+    setLayers((ls) => withLayer(ls, other, { key: target, ready: false }))
+  }, [target, layers, cur, other, outgoing])
+  // Fade it in once it's playing; the old one unloads after the fade.
+  useEffect(() => {
+    if (outgoing !== null || !target || layers[other]?.key !== target || !layers[other]!.ready) return
+    setOutgoing(cur)
+    setCur(other)
+  }, [layers, cur, other, outgoing, target])
+  useEffect(() => {
+    if (outgoing === null) return
+    const t = window.setTimeout(() => {
+      setLayers((ls) => withLayer(ls, outgoing, null))
+      setOutgoing(null)
+    }, COVER_FADE_MS)
+    return () => window.clearTimeout(t)
+  }, [outgoing])
+  // The timer: preload the next one, then move on.
+  const rotating =
+    rotateEvery > 0 && featured.length > 1 && !gridMode && !open && !coverHover && coverMuted && !pageHidden && outgoing === null && !!layers[cur]?.ready && layers[cur]?.key === target
+  useEffect(() => {
+    if (!rotating) return
+    const nextIdx = (featIdx + 1) % featured.length
+    const nextKey = featured[nextIdx].key
+    const ms = rotateEvery * 1000
+    const pre = window.setTimeout(
+      () => setLayers((ls) => (ls[other] ? ls : withLayer(ls, other, { key: nextKey, ready: false }))),
+      Math.max(0, ms - COVER_PRELOAD_MS),
+    )
+    const go = window.setTimeout(() => setFeatIdx(nextIdx), ms)
+    return () => {
+      window.clearTimeout(pre)
+      window.clearTimeout(go)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rotating, featIdx, rotateEvery, other, featured.length])
+  /** The cover the text describes: the one on show (it changes with the fade). */
+  const hero = (layers[cur] && videos.find((v) => v.key === layers[cur]!.key)) || cover
   useEffect(() => {
     if (inSettings && (category || timeRange || query.trim())) navigate('/videos')
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -424,7 +487,8 @@ export function VideosHubPage() {
           )}
         >
           <Search className="pointer-events-none h-4 w-4 shrink-0 text-muted" />
-          {activeLabel && (
+          {/* Phones: the category as a removable chip. The sidebar is too narrow — it just says "Search <category>". */}
+          {activeLabel && !side && (
             <span className="inline-flex max-w-[45%] shrink-0 items-center gap-1 rounded-full bg-rmit-red/10 py-0.5 pl-2.5 pr-1 text-xs font-semibold text-rmit-red dark:bg-rmit-red/25 dark:text-red-200">
               <span className="truncate">{activeLabel}</span>
               <button
@@ -447,13 +511,13 @@ export function VideosHubPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Backspace' && !query && activeLabel) {
+              if (e.key === 'Backspace' && !query && activeLabel && !side) {
                 e.preventDefault()
                 clearFilter()
               }
             }}
-            placeholder={activeLabel ? `Search in ${activeLabel}…` : side ? 'Search videos…' : 'Search videos, campaigns, people…'}
-            aria-label={activeLabel ? `Search in ${activeLabel}` : 'Search videos'}
+            placeholder={activeLabel ? (side ? `Search ${activeLabel}…` : `Search in ${activeLabel}…`) : side ? 'Search videos…' : 'Search videos, campaigns, people…'}
+            aria-label={activeLabel ? `Search ${activeLabel}` : 'Search videos'}
             className="h-full min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted"
           />
           {query && (
@@ -642,7 +706,6 @@ export function VideosHubPage() {
                       <span className="block truncate text-sm font-semibold">{v.title}</span>
                       <span className="mt-0.5 block truncate text-xs text-muted">{v.category}</span>
                     </span>
-                    <Play className="h-3.5 w-3.5 shrink-0 fill-current text-faint transition group-hover:text-rmit-red" />
                   </button>
                 ))}
               </div>
@@ -810,56 +873,76 @@ export function VideosHubPage() {
           {/* Phones: a boxed card. Computers: IMMERSIVE — the video fills the top of the page to the
               screen's edges, fading into the page at the bottom (the first row overlaps the fade)
               and at the left; the text sits on the faded side in the theme's own colours. */}
-          {cover && !gridMode && (
-            <section className="relative mt-5 h-[clamp(340px,54vh,580px)] overflow-hidden rounded-3xl bg-black text-white md:absolute md:inset-x-0 md:top-0 md:mt-0 md:h-[var(--cover-h)] md:rounded-none md:bg-transparent md:text-ink">
-              {open || TOUCH ? (
-                <img src={ytPoster(cover.videoId, true)} alt="" className="absolute inset-0 h-full w-full object-cover" />
-              ) : (
-                <YtPlayer key={cover.key} videoId={cover.videoId} start={PREVIEW_START} muted={coverMuted} bigPoster base={HUGE} crop={1.2} />
-              )}
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/80 via-black/30 to-transparent md:hidden" />
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/60 to-transparent md:hidden" />
+          {cover && hero && !gridMode && (
+            <section
+              onMouseEnter={() => setCoverHover(true)}
+              onMouseLeave={() => setCoverHover(false)}
+              className="relative mt-5 h-[clamp(340px,54vh,580px)] overflow-hidden rounded-3xl bg-black text-white md:absolute md:inset-x-0 md:top-0 md:mt-0 md:h-[var(--cover-h)] md:rounded-none md:bg-transparent md:text-ink"
+            >
+              {/* The two layers: on show (on top), and the next one loading unseen — or the one fading out. */}
+              {([0, 1] as const).map((i) => {
+                const L = layers[i]
+                const v = L && videos.find((x) => x.key === L.key)
+                if (!v) return null
+                const markReady = () => setLayers((ls) => (ls[i]?.key === v.key && !ls[i]!.ready ? withLayer(ls, i, { key: v.key, ready: true }) : ls))
+                return (
+                  <div
+                    key={i}
+                    aria-hidden={i !== cur}
+                    style={{ transitionDuration: `${COVER_FADE_MS}ms` }}
+                    className={cx('absolute inset-0 transition-opacity ease-in-out', i === cur ? 'z-[1] opacity-100' : i === outgoing ? 'z-0 opacity-100' : 'z-0 opacity-0')}
+                  >
+                    {open || TOUCH ? (
+                      <img key={v.key} src={ytPoster(v.videoId, true)} alt="" onLoad={markReady} className="absolute inset-0 h-full w-full object-cover" />
+                    ) : (
+                      <YtPlayer key={v.key} videoId={v.videoId} start={PREVIEW_START} muted={i === cur ? coverMuted : true} bigPoster base={HUGE} crop={1.2} onShown={markReady} />
+                    )}
+                  </div>
+                )
+              })}
+              <div className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-r from-black/80 via-black/30 to-transparent md:hidden" />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] h-1/2 bg-gradient-to-t from-black/60 to-transparent md:hidden" />
               {/* Immersive fades (computers): into the page at the left and the bottom; the top stays all video. */}
-              <div className="pointer-events-none absolute inset-0 hidden bg-[linear-gradient(to_right,var(--surface)_0%,color-mix(in_srgb,var(--surface)_82%,transparent)_22%,color-mix(in_srgb,var(--surface)_35%,transparent)_45%,transparent_68%)] md:block" />
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-[55%] bg-[linear-gradient(to_top,var(--surface)_0%,var(--surface)_12%,color-mix(in_srgb,var(--surface)_70%,transparent)_40%,transparent_100%)] md:block" />
+              <div className="pointer-events-none absolute inset-0 z-[2] hidden bg-[linear-gradient(to_right,var(--surface)_0%,color-mix(in_srgb,var(--surface)_82%,transparent)_22%,color-mix(in_srgb,var(--surface)_35%,transparent)_45%,transparent_68%)] md:block" />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] hidden h-[55%] bg-[linear-gradient(to_top,var(--surface)_0%,var(--surface)_12%,color-mix(in_srgb,var(--surface)_70%,transparent)_40%,transparent_100%)] md:block" />
               {/* The whole cover opens the hub's own full view — a click never reaches YouTube's player. */}
-              <button type="button" onClick={() => openVideo(cover)} aria-label={`Watch ${cover.title}`} className="absolute inset-0 cursor-pointer" />
+              <button type="button" onClick={() => openVideo(hero)} aria-label={`Watch ${hero.title}`} className="absolute inset-0 z-[2] cursor-pointer" />
 
               {/* Text lets clicks through to the cover; its buttons take their own. */}
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex max-w-2xl flex-col justify-end p-5 sm:p-11 md:left-[calc(1.25rem_+_max(0px,_(100%_-_106.5rem)_/_2))] md:pb-[17.5rem] md:pl-1">
+              <div key={hero.key} className="hub-fade-in pointer-events-none absolute inset-y-0 left-0 z-[2] flex max-w-2xl flex-col justify-end p-5 sm:p-11 md:left-[calc(1.25rem_+_max(0px,_(100%_-_106.5rem)_/_2))] md:pb-[17.5rem] md:pl-1">
                 {/* Badge: white Material icons — featured, then the video's category. */}
                 <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-white/15 py-1.5 pl-2.5 pr-3.5 text-xs font-semibold text-white backdrop-blur md:bg-card md:text-ink md:shadow-sm">
                   <MIcon name="auto_awesome" size={16} fill />
                   Featured
                   <span className="mx-1 h-1 w-1 rounded-full bg-white/60 md:bg-faint" />
-                  <MIcon name={categoryIcon(cover.category)} size={16} />
-                  {cover.category}
-                  {cover.demo && <span className="text-white/55">· Demo</span>}
+                  <MIcon name={categoryIcon(hero.category)} size={16} />
+                  {hero.category}
+                  {hero.demo && <span className="text-white/55">· Demo</span>}
                 </span>
-                <h2 className="mt-4 line-clamp-3 font-display text-[1.6rem] font-bold leading-[1.12] drop-shadow-lg sm:mt-5 sm:text-[2.75rem] md:text-[3.25rem] md:drop-shadow-none">{cover.title}</h2>
+                <h2 className="mt-4 line-clamp-3 font-display text-[1.6rem] font-bold leading-[1.12] drop-shadow-lg sm:mt-5 sm:text-[2.75rem] md:text-[3.25rem] md:drop-shadow-none">{hero.title}</h2>
                 <p className="mt-4 flex flex-wrap items-center gap-x-2.5 text-sm text-white/75 md:text-muted">
-                  {[formatDate(cover.date), cover.campaign, cover.squad].filter(Boolean).map((b, i) => (
+                  {[formatDate(hero.date), hero.campaign, hero.squad].filter(Boolean).map((b, i) => (
                     <span key={i} className="flex items-center gap-2">
                       {i > 0 && <span className="h-1 w-1 rounded-full bg-white/50 md:bg-faint" />}
                       {b}
                     </span>
                   ))}
                 </p>
-                {cover.description && <p className="mt-3 line-clamp-2 max-w-lg text-[15px] leading-relaxed text-white/80 md:text-muted [@media(max-height:760px)]:hidden">{cover.description}</p>}
+                {hero.description && <p className="mt-3 line-clamp-2 max-w-lg text-[15px] leading-relaxed text-white/80 md:text-muted [@media(max-height:760px)]:hidden">{hero.description}</p>}
                 <div className="pointer-events-auto mt-5 flex flex-wrap items-center gap-2 sm:mt-7 sm:gap-3">
                   <button
                     type="button"
-                    onClick={() => openVideo(cover)}
+                    onClick={() => openVideo(hero)}
                     className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-[13px] font-bold text-[#0b0b22] transition hover:bg-white/85 sm:px-5 sm:py-2.5 sm:text-sm md:bg-rmit-red md:text-white md:shadow-md md:shadow-rmit-red/25 md:hover:bg-rmit-red/90"
                   >
                     <Play className="h-4 w-4 fill-current" /> Watch
                   </button>
-                  {cover.faUrl && (
+                  {hero.faUrl && (
                     <a
-                      href={cover.faUrl}
+                      href={hero.faUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      title={cover.faUrl}
+                      title={hero.faUrl}
                       className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-2 text-[13px] font-semibold backdrop-blur transition hover:bg-white/25 sm:px-5 sm:py-2.5 sm:text-sm md:bg-card md:text-ink md:shadow-sm md:hover:bg-subtle"
                     >
                       <FolderOpen className="h-4 w-4" /> Open FA folder
@@ -881,7 +964,7 @@ export function VideosHubPage() {
 
               {/* Step through the featured set. */}
               {featured.length > 1 && (
-                <div className="absolute right-4 top-4 flex items-center gap-2 sm:right-5 sm:top-1/2 sm:-translate-y-1/2 sm:flex-col md:right-[calc(1.25rem_+_max(0px,_(100%_-_106.5rem)_/_2))] md:top-[40%] md:gap-1.5 md:opacity-70 md:transition md:hover:opacity-100">
+                <div className="absolute right-4 top-4 z-[3] flex items-center gap-2 sm:right-5 sm:top-1/2 sm:-translate-y-1/2 sm:flex-col md:right-[calc(1.25rem_+_max(0px,_(100%_-_106.5rem)_/_2))] md:top-[40%] md:gap-1.5 md:opacity-70 md:transition md:hover:opacity-100">
                   <RoundBtn onClick={() => step(-1)} title="Previous featured video">
                     <ChevronLeft className="h-3.5 w-3.5 sm:hidden" />
                     <ChevronUp className="hidden h-3.5 w-3.5 sm:block" />
@@ -1390,6 +1473,13 @@ const CARD_PILL =
 
 /** Settings → VideoView → Thumbnail size: how much the card widths are scaled (phones keep theirs). */
 const THUMB_SCALE: Record<VideoHubPrefs['thumbSize'], number> = { small: 0.8, medium: 1, large: 1.2 }
+
+/** A cover layer: the video in it, and whether it's playing yet (only then may it fade in). */
+type CoverLayer = { key: string; ready: boolean } | null
+const withLayer = (ls: [CoverLayer, CoverLayer], i: 0 | 1, v: CoverLayer): [CoverLayer, CoverLayer] => (i === 0 ? [v, ls[1]] : [ls[0], v])
+/** The cover crossfade, and how early the next cover starts loading (hidden). */
+const COVER_FADE_MS = 1200
+const COVER_PRELOAD_MS = 6000
 
 /** How long the pointer rests on a card before its peek opens (a brush past never does). */
 const PEEK_DELAY = 700

@@ -588,3 +588,23 @@ html[data-present] .figure-row {
   --figure-max-volume: 12rem;
   --figure-max-effort: 10rem;
 }
+
+/* VideoView: the cover text fading in with each new cover. */
+.hub-fade-in {
+  animation: hub-fade-in 0.9s ease-out both;
+}
+@keyframes hub-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hub-fade-in {
+    animation: none;
+  }
+}

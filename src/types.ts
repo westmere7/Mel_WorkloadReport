@@ -164,6 +164,8 @@ export interface VideoHubPrefs {
   peekDelay: number
   /** How big the video cards are in VideoView's rows and grids (computers; phones keep theirs). */
   thumbSize: 'small' | 'medium' | 'large'
+  /** Home's featured cover moves on to the next one every this many seconds (0 = never). */
+  coverRotate: number
 }
 
 /** A Videos Hub category: a stable id, a name and a Material Symbols icon name (e.g. "school"). */
