@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
+import { SiteFooter } from './SiteFooter'
 import { useLocation } from 'react-router-dom'
 import { LogIn, Moon, Sun, UserCog } from 'lucide-react'
 import { Sidebar, MobileNav } from './Sidebar'
@@ -161,10 +162,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
               table are cards too and must stay put (see index.css). */}
           <main
             data-page={pathname}
-            className={cx('p-6 pb-24 pt-4 md:pb-6', pathname === '/tasks' ? 'flex-none' : 'flex-1 overflow-y-auto')}
+            className={cx('p-6 pb-24 pt-4 md:pb-2', pathname === '/tasks' ? 'flex-none' : 'flex-1 overflow-y-auto')}
           >
             {children}
+            <SiteFooter className="mt-10 md:hidden" />
           </main>
+          {/* The footer, always in view under the content (computers; phones get it at the end
+              of the page, clear of the bottom nav). Sticky for the task list, whose column scrolls. */}
+          <div className="sticky bottom-0 z-10 hidden shrink-0 bg-surface px-6 pb-4 pt-2 md:block">
+            <SiteFooter compact />
+          </div>
           {/* Per-card full-screen — null unless a card is presented. */}
           <CardPresenterOverlay />
           {/* Bottom navigation — mobile only (the sidebar is hidden there). */}

@@ -523,6 +523,21 @@ function LineCard({
               </div>
             )
           })}
+          {/* Placeholder for the next video — opens the link row below (same as "Video link"). */}
+          {!videosFull && !videoOpen && (
+            <button
+              type="button"
+              onClick={() => setVideoOpen(true)}
+              title="Add a YouTube or Vimeo link (videos aren't uploaded)"
+              className={cx(
+                TILE,
+                'flex aspect-video flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-line text-xs font-semibold text-muted transition hover:border-ink/30 hover:bg-card hover:text-ink',
+              )}
+            >
+              <Plus className="h-4 w-4" />
+              Add video
+            </button>
+          )}
         </div>
       )}
 

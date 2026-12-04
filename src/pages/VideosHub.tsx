@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowRightLeft,
@@ -9,7 +10,7 @@ import {
   ClipboardList,
   FolderOpen,
   Settings,
-  LayoutGrid,
+  House,
   Moon,
   Pencil,
   Play,
@@ -30,6 +31,7 @@ import { YtPlayer } from '../components/hub/YtPlayer'
 import { VideoDetail } from '../components/hub/VideoDetail'
 import { UNCATEGORISED, byDate, useHubVideos, type HubVideo } from '../lib/hubVideos'
 import { useStore } from '../data/store'
+import type { VideoHubPrefs } from '../types'
 import { MIcon } from '../components/ui/MIcon'
 import { isModalOpen } from '../components/ui/Modal'
 import { HubTaskModal } from '../components/hub/HubTaskModal'
@@ -41,6 +43,8 @@ import { BrandDivider, HubLockup, HubWordmark, previewBrandVariant } from '../co
 import { loadYouTubeApi, ytPoster } from '../lib/youtube'
 import { deviceTheme, hasChosenTheme, showTheme, useTheme } from '../lib/theme'
 import { cx, formatDate } from '../lib/format'
+import { specsText } from '../components/VideoSpecs'
+import { SiteFooter } from '../components/SiteFooter'
 
 /**
  * Render size for the cover and previews. YouTube draws a pause button over the first ~3 s
@@ -203,6 +207,8 @@ export function VideosHubPage() {
       return !o
     })
   const searchRef = useRef<HTMLInputElement>(null)
+  /** Computers: the search box in the sidebar, under the logo. */
+  const sideSearchRef = useRef<HTMLInputElement>(null)
   // Phones: the search box is closed until the dock's Search opens it (it stays open while a search is on).
   const [searchOpen, setSearchOpen] = useState(false)
   const openSearch = () => {
@@ -394,15 +400,96 @@ export function VideosHubPage() {
       setAdv(NO_FILTERS)
       setAdvOpen(false)
       searchRef.current?.blur()
+      sideSearchRef.current?.blur()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [gridMode, open])
 
+  /**
+   * The search box: in phones' top bar (side=false — opened from the dock) or, on computers,
+   * outlined in the sidebar under the logo (side=true). Inside: icon · the category being searched
+   * as a removable chip (×, or Backspace in an empty field, searches every category) · the field ·
+   * clear · advanced search.
+   */
+  const searchBox = (side: boolean) => (
+        <label
+          className={cx(
+            'group/search h-11 min-w-0 cursor-text items-center gap-2 rounded-full pl-4 pr-3 transition',
+            side
+              ? // Sidebar (computers): outlined, on the page.
+                'mx-1 flex ring-1 ring-line hover:ring-faint focus-within:ring-2 focus-within:ring-ink/40'
+              : // Phones' top bar: opened from the dock.
+                cx('flex-1 bg-card shadow-sm hover:shadow focus-within:shadow-md sm:max-w-md md:hidden', phoneSearch ? 'flex' : 'hidden'),
+          )}
+        >
+          <Search className="pointer-events-none h-4 w-4 shrink-0 text-muted" />
+          {activeLabel && (
+            <span className="inline-flex max-w-[45%] shrink-0 items-center gap-1 rounded-full bg-rmit-red/10 py-0.5 pl-2.5 pr-1 text-xs font-semibold text-rmit-red dark:bg-rmit-red/25 dark:text-red-200">
+              <span className="truncate">{activeLabel}</span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault()
+                  clearFilter()
+                  ;(side ? sideSearchRef : searchRef).current?.focus()
+                }}
+                title="Search all videos"
+                aria-label={`Remove ${activeLabel} — search all videos`}
+                className="rounded-full p-0.5 transition hover:bg-rmit-red/15"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          )}
+          <input
+            ref={side ? sideSearchRef : searchRef}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Backspace' && !query && activeLabel) {
+                e.preventDefault()
+                clearFilter()
+              }
+            }}
+            placeholder={activeLabel ? `Search in ${activeLabel}…` : side ? 'Search videos…' : 'Search videos, campaigns, people…'}
+            aria-label={activeLabel ? `Search in ${activeLabel}` : 'Search videos'}
+            className="h-full min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted"
+          />
+          {query && (
+            <button type="button" onClick={() => setQuery('')} title="Clear" className="shrink-0 rounded p-0.5 text-faint hover:text-ink">
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {/* Advanced search: a small icon in the bar (a red dot when filters are on). */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault()
+              setAdvOpen((o) => !o)
+            }}
+            aria-expanded={advOpen}
+            aria-label={advCount ? `Advanced search — ${advCount} filter${advCount === 1 ? '' : 's'} on` : 'Advanced search'}
+            title="Advanced search"
+            className={cx(
+              'relative -mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition',
+              advOpen ? 'bg-subtle text-ink' : advCount ? 'text-ink hover:bg-subtle' : 'text-faint hover:bg-subtle hover:text-ink',
+            )}
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            {advCount > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-rmit-red ring-2 ring-card" />}
+          </button>
+        </label>
+  )
+
   return (
     <OpenTaskContext.Provider value={openTaskOn}>
     <CardActionsContext.Provider value={canEdit ? cardActions : null}>
-    <div className="hub flex h-screen gap-4 overflow-hidden bg-surface p-3 text-ink sm:gap-5 sm:p-5">
+    <div
+      // --thumb: Settings → VideoView → Thumbnail size, scaling every card width (rows, grids, skeletons) on computers.
+      style={{ '--thumb': THUMB_SCALE[settings.videoHub?.thumbSize ?? 'medium'] } as React.CSSProperties}
+      className="hub flex h-screen gap-4 overflow-hidden bg-surface p-3 pb-0 text-ink sm:gap-5 sm:p-5 sm:pb-0"
+    >
       {/* ── Sidebar card: brand · Home · categories · recently watched ── */}
       {/* Floating: no panel behind it — items sit on the page, the active one a red pill. */}
       {/* A click on its empty space collapses / expands it too (links and buttons keep their own). */}
@@ -416,7 +503,7 @@ export function VideosHubPage() {
           if ((e.target as HTMLElement).closest('a, button, input, label')) return
           toggleMenu()
         }}
-        className={cx('group/side relative hidden shrink-0 cursor-pointer flex-col py-4 transition-[width] duration-300 md:flex', menuOpen ? 'w-[19.25rem] pl-4 pr-4' : 'w-[68px] px-1')}
+        className={cx('group/side relative hidden shrink-0 cursor-pointer flex-col pb-9 pt-4 transition-[width] duration-300 md:flex', menuOpen ? 'w-[19.25rem] pl-4 pr-4' : 'w-[68px] px-1')}
       >
         <Link to="/" title={menuOpen ? 'GCMC Dashboard' : undefined} {...railTip('GCMC Dashboard')} className={cx('flex items-center gap-3 transition hover:opacity-80', menuOpen ? 'px-2' : 'justify-center')}>
           {menuOpen ? (
@@ -436,10 +523,29 @@ export function VideosHubPage() {
           )}
         </Link>
 
-        <nav className="hub-scroll mt-10 flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
+        {menuOpen ? (
+          <div className="mt-7">{searchBox(true)}</div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              toggleMenu()
+              window.setTimeout(() => sideSearchRef.current?.focus(), 320)
+            }}
+            aria-label="Search videos"
+            {...railTip('Search')}
+            className="mx-auto mt-7 flex h-11 w-11 items-center justify-center rounded-full text-muted ring-1 ring-line transition hover:text-ink hover:ring-faint"
+          >
+            <Search className="h-4 w-4" />
+          </button>
+        )}
+
+        <nav className="hub-scroll mt-6 flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
           {/* Browse by: Category | Time (upload date). Collapsed, one button flips it. */}
           {menuOpen ? (
-            <div role="tablist" aria-label="Browse by" className="mx-3 mb-3 inline-flex w-fit items-center gap-0.5">
+            // The list's own heading — CATEGORY · TIME in small capitals, the one in use underlined —
+            // so it reads as a label for the list, not a control competing with Home.
+            <div role="tablist" aria-label="Browse by" className="mb-2 flex items-center gap-4 px-4">
               {(['category', 'time'] as const).map((m) => (
                 <button
                   key={m}
@@ -448,12 +554,10 @@ export function VideosHubPage() {
                   aria-selected={filterMode === m}
                   onClick={() => switchMode(m)}
                   className={cx(
-                    'inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[13px] font-semibold transition',
-                    // Flat: no frame or shadow — the active one is just a soft fill.
-                    filterMode === m ? 'bg-line text-ink' : 'text-faint hover:text-ink',
+                    'border-b-[1.5px] pb-1 text-[11px] font-bold uppercase tracking-[0.14em] transition',
+                    filterMode === m ? 'border-ink text-ink' : 'border-transparent text-faint hover:text-muted',
                   )}
                 >
-                  {m === 'category' ? <Tags className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
                   {m === 'category' ? 'Category' : 'Time'}
                 </button>
               ))}
@@ -468,15 +572,15 @@ export function VideosHubPage() {
               hover={railTip(filterMode === 'category' ? 'Browse by time' : 'Browse by category')}
             />
           )}
-          {/* One list: "All" first, then each category — or each time span. */}
+          {/* One list: "Home" first, then each category — or each time span. */}
           <SideItem
-            icon={LayoutGrid}
-            label={filterMode === 'time' ? 'All time' : 'All'}
+            icon={House}
+            label="Home"
             count={loading && !videos.length ? undefined : videos.length}
             active={!inSettings && !category && !timeRange && !q}
             collapsed={!menuOpen}
             onClick={goHome}
-            hover={railTip(`${filterMode === 'time' ? 'All time' : 'All'} · ${videos.length}`)}
+            hover={railTip(`Home · ${videos.length}`)}
           />
           {filterMode === 'time' &&
             TIME_OPTIONS.map((o) => (
@@ -603,86 +707,24 @@ export function VideosHubPage() {
       {/* ── Content ── */}
       {/* Desktop: 20px of room each side (margin out, padding in — nothing moves) so a row's
           scroll arrow can sit centred on the row's cut-off edge without being clipped. */}
-      <main className="hub-scroll min-w-0 flex-1 overflow-y-auto rounded-3xl md:-mx-5 md:px-5">
+      <main className="hub-scroll relative min-w-0 flex-1 overflow-y-auto rounded-t-3xl md:-mx-5 md:-mt-5 md:rounded-none md:px-5 md:pt-5">
+        {/* At least the screen's height, so the footer sits at the bottom however few videos there are. */}
+        <div className="flex min-h-full flex-col [--cover-h:clamp(560px,84vh,920px)]">
+        <div className="flex-1">
         {inSettings && canEdit ? (
           <HubSettings videos={videos} onOpenVideo={openVideo} onOpenTask={openTaskOn} />
         ) : (
-        <div className="mx-auto max-w-[104rem] pb-24 md:pb-10">
+        <div className="mx-auto max-w-[104rem]">
           {/* Top bar: brand (small screens) · search. (Theme sits in the sidebar / phone dock.)
               Phones show the full lockup here; the search box appears only once it's opened
               from the dock (or while a search is on), with Cancel to close it. */}
-          <div className="flex items-center gap-3">
+          <div className="relative z-10 flex items-center gap-3">
             {!phoneSearch && (
               <Link to="/" className="flex shrink-0 items-center md:hidden">
                 <HubLockup variant={brandVariant} className="h-9" />
               </Link>
             )}
-            {/* The box (no outline — a soft shadow) is the label; inside: icon · the category being
-                searched, as a removable chip · the field · clear. Removing the chip (×, or
-                Backspace in an empty field) searches every category. */}
-            <label
-              className={cx(
-                'group/search h-11 min-w-0 flex-1 cursor-text items-center gap-2 rounded-full bg-card pl-4 pr-3 shadow-sm transition hover:shadow focus-within:shadow-md sm:max-w-md md:flex',
-                phoneSearch ? 'flex' : 'hidden',
-              )}
-            >
-              <Search className="pointer-events-none h-4 w-4 shrink-0 text-muted" />
-              {activeLabel && (
-                <span className="inline-flex max-w-[45%] shrink-0 items-center gap-1 rounded-full bg-rmit-red/10 py-0.5 pl-2.5 pr-1 text-xs font-semibold text-rmit-red dark:bg-rmit-red/25 dark:text-red-200">
-                  <span className="truncate">{activeLabel}</span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.preventDefault()
-                      clearFilter()
-                      searchRef.current?.focus()
-                    }}
-                    title="Search all videos"
-                    aria-label={`Remove ${activeLabel} — search all videos`}
-                    className="rounded-full p-0.5 transition hover:bg-rmit-red/15"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </span>
-              )}
-              <input
-                ref={searchRef}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Backspace' && !query && activeLabel) {
-                    e.preventDefault()
-                    clearFilter()
-                  }
-                }}
-                placeholder={activeLabel ? `Search in ${activeLabel}…` : 'Search videos, campaigns, people…'}
-                aria-label={activeLabel ? `Search in ${activeLabel}` : 'Search videos'}
-                className="h-full min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted"
-              />
-              {query && (
-                <button type="button" onClick={() => setQuery('')} title="Clear" className="shrink-0 rounded p-0.5 text-faint hover:text-ink">
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-              {/* Advanced search: a small icon in the bar (a red dot when filters are on). */}
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault()
-                  setAdvOpen((o) => !o)
-                }}
-                aria-expanded={advOpen}
-                aria-label={advCount ? `Advanced search — ${advCount} filter${advCount === 1 ? '' : 's'} on` : 'Advanced search'}
-                title="Advanced search"
-                className={cx(
-                  'relative -mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition',
-                  advOpen ? 'bg-subtle text-ink' : advCount ? 'text-ink hover:bg-subtle' : 'text-faint hover:bg-subtle hover:text-ink',
-                )}
-              >
-                <SlidersHorizontal className="h-4 w-4" />
-                {advCount > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-rmit-red ring-2 ring-card" />}
-              </button>
-            </label>
+            {searchBox(false)}
             {phoneSearch && (
               <button
                 type="button"
@@ -699,7 +741,10 @@ export function VideosHubPage() {
             )}
           </div>
 
+          {/* Floats over the page (a dropdown): opening it never pushes the cover or the rows. */}
           {advOpen && (
+            <div className="relative z-30">
+            <div className="absolute inset-x-0 top-0">
             <AdvancedSearch
               value={adv}
               onChange={setAdv}
@@ -708,6 +753,8 @@ export function VideosHubPage() {
               categories={(settings.videoCategories ?? []).filter((c) => videos.some((v) => v.categories.includes(c.name)))}
               facets={facets}
             />
+            </div>
+            </div>
           )}
 
           {/* Phones: the sidebar's browse list as one chip row — a Category / Time switch first,
@@ -726,7 +773,7 @@ export function VideosHubPage() {
             </button>
             <span aria-hidden className="h-5 w-px shrink-0 bg-line" />
             <CatChip active={!category && !timeRange} onClick={() => clearFilter()}>
-              {filterMode === 'time' ? 'All time' : 'All'}
+              Home
             </CatChip>
             {filterMode === 'category'
               ? categories.map((c) => (
@@ -759,45 +806,51 @@ export function VideosHubPage() {
           )}
 
           {/* ── Featured card ── (taken down while a video is open, restarted fresh after — see YtPlayer) */}
-          {!cover && loading && <CoverSkeleton />}
-          {cover && !q && !advCount && (
-            <section className="relative mt-5 h-[clamp(340px,54vh,580px)] overflow-hidden rounded-3xl bg-black text-white">
+          {!cover && loading && !gridMode && <CoverSkeleton />}
+          {/* Phones: a boxed card. Computers: IMMERSIVE — the video fills the top of the page to the
+              screen's edges, fading into the page at the bottom (the first row overlaps the fade)
+              and at the left; the text sits on the faded side in the theme's own colours. */}
+          {cover && !gridMode && (
+            <section className="relative mt-5 h-[clamp(340px,54vh,580px)] overflow-hidden rounded-3xl bg-black text-white md:absolute md:inset-x-0 md:top-0 md:mt-0 md:h-[var(--cover-h)] md:rounded-none md:bg-transparent md:text-ink">
               {open || TOUCH ? (
                 <img src={ytPoster(cover.videoId, true)} alt="" className="absolute inset-0 h-full w-full object-cover" />
               ) : (
                 <YtPlayer key={cover.key} videoId={cover.videoId} start={PREVIEW_START} muted={coverMuted} bigPoster base={HUGE} crop={1.2} />
               )}
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/80 via-black/30 to-transparent" />
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/60 to-transparent" />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/80 via-black/30 to-transparent md:hidden" />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/60 to-transparent md:hidden" />
+              {/* Immersive fades (computers): into the page at the left and the bottom; the top stays all video. */}
+              <div className="pointer-events-none absolute inset-0 hidden bg-[linear-gradient(to_right,var(--surface)_0%,color-mix(in_srgb,var(--surface)_82%,transparent)_22%,color-mix(in_srgb,var(--surface)_35%,transparent)_45%,transparent_68%)] md:block" />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-[55%] bg-[linear-gradient(to_top,var(--surface)_0%,var(--surface)_12%,color-mix(in_srgb,var(--surface)_70%,transparent)_40%,transparent_100%)] md:block" />
               {/* The whole cover opens the hub's own full view — a click never reaches YouTube's player. */}
               <button type="button" onClick={() => openVideo(cover)} aria-label={`Watch ${cover.title}`} className="absolute inset-0 cursor-pointer" />
 
               {/* Text lets clicks through to the cover; its buttons take their own. */}
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex max-w-2xl flex-col justify-end p-5 sm:p-11">
+              <div className="pointer-events-none absolute inset-y-0 left-0 flex max-w-2xl flex-col justify-end p-5 sm:p-11 md:left-[calc(1.25rem_+_max(0px,_(100%_-_106.5rem)_/_2))] md:pb-[17.5rem] md:pl-1">
                 {/* Badge: white Material icons — featured, then the video's category. */}
-                <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-white/15 py-1.5 pl-2.5 pr-3.5 text-xs font-semibold text-white backdrop-blur">
+                <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-white/15 py-1.5 pl-2.5 pr-3.5 text-xs font-semibold text-white backdrop-blur md:bg-card md:text-ink md:shadow-sm">
                   <MIcon name="auto_awesome" size={16} fill />
                   Featured
-                  <span className="mx-1 h-1 w-1 rounded-full bg-white/60" />
+                  <span className="mx-1 h-1 w-1 rounded-full bg-white/60 md:bg-faint" />
                   <MIcon name={categoryIcon(cover.category)} size={16} />
                   {cover.category}
                   {cover.demo && <span className="text-white/55">· Demo</span>}
                 </span>
-                <h2 className="mt-4 line-clamp-3 font-display text-[1.6rem] font-bold leading-[1.12] drop-shadow-lg sm:mt-5 sm:text-[2.75rem]">{cover.title}</h2>
-                <p className="mt-4 flex flex-wrap items-center gap-x-2.5 text-sm text-white/75">
+                <h2 className="mt-4 line-clamp-3 font-display text-[1.6rem] font-bold leading-[1.12] drop-shadow-lg sm:mt-5 sm:text-[2.75rem] md:text-[3.25rem] md:drop-shadow-none">{cover.title}</h2>
+                <p className="mt-4 flex flex-wrap items-center gap-x-2.5 text-sm text-white/75 md:text-muted">
                   {[formatDate(cover.date), cover.campaign, cover.squad].filter(Boolean).map((b, i) => (
                     <span key={i} className="flex items-center gap-2">
-                      {i > 0 && <span className="h-1 w-1 rounded-full bg-white/50" />}
+                      {i > 0 && <span className="h-1 w-1 rounded-full bg-white/50 md:bg-faint" />}
                       {b}
                     </span>
                   ))}
                 </p>
-                {cover.description && <p className="mt-3 line-clamp-2 max-w-lg text-[15px] leading-relaxed text-white/80 [@media(max-height:760px)]:hidden">{cover.description}</p>}
+                {cover.description && <p className="mt-3 line-clamp-2 max-w-lg text-[15px] leading-relaxed text-white/80 md:text-muted [@media(max-height:760px)]:hidden">{cover.description}</p>}
                 <div className="pointer-events-auto mt-5 flex flex-wrap items-center gap-2 sm:mt-7 sm:gap-3">
                   <button
                     type="button"
                     onClick={() => openVideo(cover)}
-                    className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-[13px] font-bold text-[#0b0b22] transition hover:bg-white/85 sm:px-5 sm:py-2.5 sm:text-sm"
+                    className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-[13px] font-bold text-[#0b0b22] transition hover:bg-white/85 sm:px-5 sm:py-2.5 sm:text-sm md:bg-rmit-red md:text-white md:shadow-md md:shadow-rmit-red/25 md:hover:bg-rmit-red/90"
                   >
                     <Play className="h-4 w-4 fill-current" /> Watch
                   </button>
@@ -807,7 +860,7 @@ export function VideosHubPage() {
                       target="_blank"
                       rel="noopener noreferrer"
                       title={cover.faUrl}
-                      className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-2 text-[13px] font-semibold backdrop-blur transition hover:bg-white/25 sm:px-5 sm:py-2.5 sm:text-sm"
+                      className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-2 text-[13px] font-semibold backdrop-blur transition hover:bg-white/25 sm:px-5 sm:py-2.5 sm:text-sm md:bg-card md:text-ink md:shadow-sm md:hover:bg-subtle"
                     >
                       <FolderOpen className="h-4 w-4" /> Open FA folder
                     </a>
@@ -818,7 +871,7 @@ export function VideosHubPage() {
                     onClick={() => setCoverMuted((m) => !m)}
                     title={coverMuted ? 'Sound on' : 'Sound off'}
                     aria-label={coverMuted ? 'Sound on' : 'Sound off'}
-                    className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 backdrop-blur transition hover:bg-white/25 sm:h-10 sm:w-10"
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 backdrop-blur transition hover:bg-white/25 sm:h-10 sm:w-10 md:bg-card md:text-ink md:shadow-sm md:hover:bg-subtle"
                   >
                     {coverMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
                   </button>
@@ -828,30 +881,32 @@ export function VideosHubPage() {
 
               {/* Step through the featured set. */}
               {featured.length > 1 && (
-                <div className="absolute right-4 top-4 flex items-center gap-2 sm:right-5 sm:top-1/2 sm:-translate-y-1/2 sm:flex-col">
+                <div className="absolute right-4 top-4 flex items-center gap-2 sm:right-5 sm:top-1/2 sm:-translate-y-1/2 sm:flex-col md:right-[calc(1.25rem_+_max(0px,_(100%_-_106.5rem)_/_2))] md:top-[40%] md:gap-1.5 md:opacity-70 md:transition md:hover:opacity-100">
                   <RoundBtn onClick={() => step(-1)} title="Previous featured video">
-                    <ChevronLeft className="h-4 w-4 sm:hidden" />
-                    <ChevronUp className="hidden h-4 w-4 sm:block" />
+                    <ChevronLeft className="h-3.5 w-3.5 sm:hidden" />
+                    <ChevronUp className="hidden h-3.5 w-3.5 sm:block" />
                   </RoundBtn>
-                  <div className="flex items-center gap-1 px-1 sm:flex-col sm:px-0 sm:py-1">
+                  <div className="flex items-center gap-1 px-1 drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)] sm:flex-col sm:px-0 sm:py-1">
                     {featured.map((v, i) => (
                       <button
                         key={v.key}
                         type="button"
                         onClick={() => setFeatIdx(i)}
                         aria-label={`Featured ${i + 1}: ${v.title}`}
-                        className={cx('rounded-full transition-all', i === featIdx ? 'h-1.5 w-5 bg-white sm:h-5 sm:w-1.5' : 'h-1.5 w-1.5 bg-white/40 hover:bg-white/70')}
+                        className={cx('rounded-full transition-all', i === featIdx ? 'h-1 w-4 bg-white/90 sm:h-4 sm:w-1' : 'h-1 w-1 bg-white/35 hover:bg-white/70')}
                       />
                     ))}
                   </div>
                   <RoundBtn onClick={() => step(1)} title="Next featured video">
-                    <ChevronRight className="h-4 w-4 sm:hidden" />
-                    <ChevronDown className="hidden h-4 w-4 sm:block" />
+                    <ChevronRight className="h-3.5 w-3.5 sm:hidden" />
+                    <ChevronDown className="hidden h-3.5 w-3.5 sm:block" />
                   </RoundBtn>
                 </div>
               )}
             </section>
           )}
+          {/* Computers: room for the immersive cover above the rows (the first row overlaps its fade). */}
+          {cover && !gridMode && <div aria-hidden className="hidden h-[calc(var(--cover-h)-15rem)] md:block" />}
 
           {/* ── Rows (browsing) or a grid (a category / search) ── */}
           {videos.length === 0 ? (
@@ -878,7 +933,7 @@ export function VideosHubPage() {
                 </span>
               </h3>
               {filtered.length ? (
-                <div className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(340px,1fr))] gap-x-7 gap-y-10">
+                <div className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(min(100%,calc(340px*var(--thumb,1))),1fr))] gap-x-7 gap-y-10">
                   {filtered.map((v) => (
                     <VideoCard key={v.key} v={v} onOpen={openVideo} fluid />
                   ))}
@@ -888,7 +943,7 @@ export function VideosHubPage() {
               )}
             </section>
           ) : (
-            <div className="mt-8 space-y-12">
+            <div className="relative z-10 mt-8 space-y-12">
               <Row title="Latest" videos={videos.slice(0, LATEST_COUNT)} onOpen={openVideo} />
               {categories.map((c) => (
                 <Row key={c.name} title={c.name} videos={videos.filter((v) => v.categories.includes(c.name)).sort(byDate)} onOpen={openVideo} onSeeAll={() => setCategory(c.name)} />
@@ -897,6 +952,10 @@ export function VideosHubPage() {
           )}
         </div>
         )}
+        </div>
+        {/* Phones: clear of the dock. */}
+        <SiteFooter compact className="mb-28 mt-10 md:mb-4" />
+        </div>
       </main>
 
       {tip && (
@@ -911,8 +970,8 @@ export function VideosHubPage() {
 
       {/* Phones: a floating dock in place of the sidebar. */}
       <nav className="fixed inset-x-0 bottom-4 z-30 mx-auto flex w-fit items-center gap-1 rounded-full bg-[#0b0b22] p-1.5 shadow-xl md:hidden">
-        <DockBtn active={!inSettings && !category && !q} label="All videos" onClick={goHome}>
-          <LayoutGrid className="h-5 w-5" />
+        <DockBtn active={!inSettings && !category && !timeRange && !q} label="Home" onClick={goHome}>
+          <House className="h-5 w-5" />
         </DockBtn>
         <DockBtn label="Search" onClick={openSearch}>
           <Search className="h-5 w-5" />
@@ -997,7 +1056,7 @@ function RoundBtn({ onClick, title, children }: { onClick: () => void; title: st
       onClick={onClick}
       title={title}
       aria-label={title}
-      className="flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-[#0b0b22] shadow transition hover:bg-white"
+      className="flex h-7 w-7 items-center justify-center rounded-full bg-black/25 text-white/85 ring-1 ring-white/20 backdrop-blur transition hover:bg-black/45 hover:text-white"
     >
       {children}
     </button>
@@ -1044,7 +1103,7 @@ function Row({ title, videos, onOpen, onSeeAll }: { title: string; videos: HubVi
   if (!videos.length) return null
   return (
     // --cw: the card width (rows only) — the arrows centre on it.
-    <section className="group/row relative [--cw:58vw] sm:[--cw:340px] xl:[--cw:380px] [@media(min-width:1900px)]:[--cw:420px]">
+    <section className="group/row relative [--cw:58vw] sm:[--cw:calc(340px*var(--thumb,1))] xl:[--cw:calc(380px*var(--thumb,1))] [@media(min-width:1900px)]:[--cw:calc(420px*var(--thumb,1))]">
       <div className="flex items-baseline justify-between px-1">
         <h3 className="text-2xl font-semibold tracking-tight">{title}</h3>
         {onSeeAll && (
@@ -1266,7 +1325,7 @@ function RowsSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading videos" className="mt-8 space-y-12">
       {[0, 1].map((r) => (
-        <section key={r} className="[--cw:58vw] sm:[--cw:340px] xl:[--cw:380px] [@media(min-width:1900px)]:[--cw:420px]">
+        <section key={r} className="[--cw:58vw] sm:[--cw:calc(340px*var(--thumb,1))] xl:[--cw:calc(380px*var(--thumb,1))] [@media(min-width:1900px)]:[--cw:calc(420px*var(--thumb,1))]">
           <span className={cx(SKEL, 'ml-1 block h-7 w-40 rounded-lg')} />
           <div className="mt-1 flex gap-4 overflow-hidden px-1 py-4 sm:gap-7">
             {[0, 1, 2, 3, 4].map((i) => (
@@ -1316,10 +1375,10 @@ function ArrowBtn({ side, onClick }: { side: 'left' | 'right'; onClick: () => vo
 
 /**
  * A video card: the video, then its title and date underneath (one line each, cut with an
- * ellipsis). Hovering plays a silent preview (rendered big and scaled down, so YouTube's
- * own interface is cropped away or shrunk to a speck) and, when the video has an FA link,
- * shows an "Open FA folder" pill over the bottom of the video — over it, never below, so
- * the card never changes size. Click → details.
+ * ellipsis). With a mouse, resting on a card for a moment fades in a PEEK over it — a bigger
+ * player with the video's details (see VideoPeek). Touch has no hover: a tap opens the full
+ * view. The FA / task pills and edit / remove icons on the card stay for keyboard users.
+ * Click → details.
  */
 /** The hover icon buttons on a card's top corners (edit, remove — signed in). */
 const CARD_ICON =
@@ -1329,28 +1388,47 @@ const CARD_ICON =
 const CARD_PILL =
   'absolute bottom-2.5 z-10 inline-flex translate-y-1 items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-xs font-semibold text-white opacity-0 backdrop-blur transition duration-200 hover:bg-black/80 focus-visible:translate-y-0 focus-visible:opacity-100 group-hover:translate-y-0 group-hover:opacity-100'
 
+/** Settings → VideoView → Thumbnail size: how much the card widths are scaled (phones keep theirs). */
+const THUMB_SCALE: Record<VideoHubPrefs['thumbSize'], number> = { small: 0.8, medium: 1, large: 1.2 }
+
+/** How long the pointer rests on a card before its peek opens (a brush past never does). */
+const PEEK_DELAY = 700
+/** The in-card preview starts almost at once (Settings → VideoView → Hover preview: In card). */
+const INLINE_DELAY = 150
+
 function VideoCard({ v, onOpen, fluid }: { v: HubVideo; onOpen: (v: HubVideo) => void; fluid?: boolean }) {
   const openTask = useContext(OpenTaskContext)
   const actions = useContext(CardActionsContext)
+  const { settings } = useStore()
+  const inCard = settings.videoHub?.hoverStyle === 'card'
+  const box = useRef<HTMLDivElement>(null)
+  const [peek, setPeek] = useState<DOMRect | null>(null)
+  // In-card mode: a silent preview inside the card, with a thin line while it loads.
   const [preview, setPreview] = useState(false)
   const [showing, setShowing] = useState(false)
   const timer = useRef(0)
-  // Start almost at once (a brush past a card shouldn't load a video); a thin line shows
-  // while the player loads.
   const start = () => {
     if (TOUCH) return
     window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => setPreview(true), 150)
+    timer.current = window.setTimeout(
+      () => {
+        if (inCard) setPreview(true)
+        else if (box.current && !isModalOpen()) setPeek(box.current.getBoundingClientRect())
+      },
+      inCard ? INLINE_DELAY : settings.videoHub?.peekDelay ?? PEEK_DELAY,
+    )
   }
+  const cancel = () => window.clearTimeout(timer.current)
   const stop = () => {
-    window.clearTimeout(timer.current)
+    cancel()
     setPreview(false)
     setShowing(false)
   }
   useEffect(() => () => window.clearTimeout(timer.current), [])
   return (
-    <div onMouseEnter={start} onMouseLeave={stop} className={cx('group shrink-0 snap-start', fluid ? 'w-full' : 'w-[var(--cw)]')}>
-      <div className="relative aspect-video overflow-hidden rounded-[1.6rem] bg-subtle transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl">
+    // Pressing (to drag the row) cancels a pending peek.
+    <div onMouseEnter={start} onMouseLeave={stop} onPointerDown={cancel} className={cx('group shrink-0 snap-start', fluid ? 'w-full' : 'w-[var(--cw)]')}>
+      <div ref={box} className="relative aspect-video overflow-hidden rounded-[1.6rem] bg-subtle transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl">
         {/* 16:9 crops away the bars YouTube's 4:3 thumbnails carry. */}
         <button
           type="button"
@@ -1399,6 +1477,158 @@ function VideoCard({ v, onOpen, fluid }: { v: HubVideo; onOpen: (v: HubVideo) =>
         <span className="block truncate text-base font-semibold text-ink transition group-hover:text-rmit-red">{v.title}</span>
         <span className="mt-1 block truncate text-sm text-muted">{formatDate(v.date)}</span>
       </button>
+      {peek && <VideoPeek v={v} anchor={peek} onOpen={onOpen} onClose={() => setPeek(null)} />}
     </div>
+  )
+}
+
+const PEEK_BTN = 'inline-flex h-9 items-center gap-1.5 rounded-full bg-subtle px-3.5 text-[13px] font-semibold text-ink transition hover:bg-line'
+const PEEK_ICON = 'flex h-9 w-9 items-center justify-center rounded-full bg-subtle text-muted transition hover:bg-line hover:text-ink'
+
+/**
+ * The hover peek (mouse only): a player about 1.5× the card, centred on it and kept on
+ * screen, fading in with a slight grow — muted with a sound switch, then the title, date,
+ * categories, description, other versions and the video's actions. It fades out once the
+ * pointer leaves it, and on scroll, resize or Escape. Click the video → full view.
+ */
+function VideoPeek({ v, anchor, onOpen, onClose }: { v: HubVideo; anchor: DOMRect; onOpen: (v: HubVideo) => void; onClose: () => void }) {
+  const openTask = useContext(OpenTaskContext)
+  const actions = useContext(CardActionsContext)
+  const ref = useRef<HTMLDivElement>(null)
+  const [muted, setMuted] = useState(true)
+  const [showing, setShowing] = useState(false)
+  const [phase, setPhase] = useState<'enter' | 'open' | 'leave'>('enter')
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  const W = Math.min(vw - 16, Math.max(440, Math.min(anchor.width * 1.5, 720)))
+  const vidH = (W * 9) / 16
+  const left = Math.max(8, Math.min(anchor.left + anchor.width / 2 - W / 2, vw - W - 8))
+  const [top, setTop] = useState(anchor.top + anchor.height / 2 - vidH / 2)
+  const [height, setHeight] = useState(vidH)
+  const closing = useRef(false)
+  const close = useRef(() => {})
+  close.current = () => {
+    if (closing.current) return
+    closing.current = true
+    setPhase('leave')
+    window.setTimeout(onClose, 200)
+  }
+
+  // Keep it on screen, then fade in (two frames later, so the transition runs).
+  useLayoutEffect(() => {
+    const h = ref.current?.offsetHeight ?? vidH
+    setHeight(h)
+    setTop((t) => Math.max(8, Math.min(t, vh - h - 8)))
+    let raf = requestAnimationFrame(() => {
+      raf = requestAnimationFrame(() => setPhase((p) => (p === 'enter' ? 'open' : p)))
+    })
+    return () => cancelAnimationFrame(raf)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    // Hit-test the settled box (not the growing one), so the pointer that opened it counts as inside.
+    const move = (e: MouseEvent) => {
+      if (e.clientX < left || e.clientX > left + W || e.clientY < top || e.clientY > top + height) close.current()
+    }
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && close.current()
+    const away = () => close.current()
+    document.addEventListener('mousemove', move)
+    document.addEventListener('keydown', key)
+    document.documentElement.addEventListener('mouseleave', away)
+    window.addEventListener('scroll', away, true)
+    window.addEventListener('resize', away)
+    window.addEventListener('blur', away)
+    return () => {
+      document.removeEventListener('mousemove', move)
+      document.removeEventListener('keydown', key)
+      document.documentElement.removeEventListener('mouseleave', away)
+      window.removeEventListener('scroll', away, true)
+      window.removeEventListener('resize', away)
+      window.removeEventListener('blur', away)
+    }
+  }, [left, top, W, height])
+
+  const act = (fn: () => void) => () => {
+    fn()
+    close.current()
+  }
+  const meta = [formatDate(v.date), v.taskName].filter(Boolean).join(' · ')
+  const specs = specsText(v)
+  return createPortal(
+    <div
+      ref={ref}
+      role="group"
+      aria-label={`${v.title} — preview`}
+      style={{ left, top, width: W, transformOrigin: `${anchor.left + anchor.width / 2 - left}px ${anchor.top + anchor.height / 2 - top}px` }}
+      className={cx(
+        'fixed z-[60] overflow-hidden rounded-[1.6rem] bg-card shadow-[0_24px_70px_rgba(0,0,0,0.55)] ring-1 ring-line transition duration-300 ease-out',
+        phase === 'open' ? 'scale-100 opacity-100' : 'scale-[0.94] opacity-0',
+        phase === 'leave' && 'pointer-events-none duration-200',
+      )}
+    >
+      <div className="relative aspect-video bg-black">
+        <button type="button" onClick={act(() => onOpen(v))} aria-label={`Watch ${v.title}`} className="absolute inset-0 focus-visible:outline-none">
+          <YtPlayer videoId={v.videoId} start={PREVIEW_START} muted={muted} base={HUGE} crop={1.3} onShown={() => setShowing(true)} />
+          {!showing && (
+            <span className="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-white/10">
+              <span className="hub-load block h-full w-1/3 bg-rmit-red" />
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => setMuted((m) => !m)}
+          title={muted ? 'Sound on' : 'Sound off'}
+          aria-label={muted ? 'Sound on' : 'Sound off'}
+          className="absolute bottom-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur transition hover:bg-black/75"
+        >
+          {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+        </button>
+      </div>
+      <div className="space-y-2.5 px-5 pb-5 pt-4">
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={act(() => onOpen(v))} className="inline-flex h-9 items-center gap-2 rounded-full bg-rmit-red px-4 text-[13px] font-bold text-white shadow-md shadow-rmit-red/25 transition hover:bg-rmit-red/90">
+            <Play className="h-3.5 w-3.5 fill-current" /> Watch
+          </button>
+          {v.faUrl && (
+            <a href={v.faUrl} target="_blank" rel="noopener noreferrer" title={v.faUrl} className={PEEK_BTN}>
+              <FolderOpen className="h-3.5 w-3.5" /> FA folder
+            </a>
+          )}
+          {v.taskId && (
+            <button type="button" onClick={act(() => openTask(v.taskId!))} title={`Open task: ${v.taskName}`} className={PEEK_BTN}>
+              <ClipboardList className="h-3.5 w-3.5" /> Task
+            </button>
+          )}
+          {actions && (
+            <div className="ml-auto flex gap-1.5">
+              <button type="button" onClick={act(() => actions.edit(v))} title={v.standaloneId ? 'Edit video' : 'Edit on its task'} aria-label={`Edit ${v.title}`} className={PEEK_ICON}>
+                <Pencil className="h-3.5 w-3.5" />
+              </button>
+              <button type="button" onClick={act(() => actions.remove(v))} title="Remove…" aria-label={`Remove ${v.title}`} className={cx(PEEK_ICON, 'hover:!bg-rmit-red hover:!text-white')}>
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+        <div>
+          <p className="line-clamp-2 text-lg font-semibold leading-snug text-ink">{v.title}</p>
+          {meta && <p className="mt-0.5 truncate text-sm text-muted">{meta}</p>}
+        </div>
+        {v.categories.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {v.categories.map((c) => (
+              <span key={c} className="rounded-full bg-subtle px-2.5 py-0.5 text-xs font-semibold text-muted">
+                {c}
+              </span>
+            ))}
+          </div>
+        )}
+        {v.description && <p className="line-clamp-2 text-sm text-muted">{v.description}</p>}
+        {specs && <p className="text-xs text-faint">Also in the FA folder: {specs}</p>}
+      </div>
+    </div>,
+    document.body,
   )
 }

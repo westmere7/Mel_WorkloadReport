@@ -158,6 +158,12 @@ export interface VideoHubPrefs {
   defaultTheme: 'dark' | 'light' | 'system'
   /** Spec presets: the sizes and lengths a video can say it also comes in (FA folder). */
   specs: { sizes: string[]; lengths: string[] }
+  /** Hovering a card (mouse only): a bigger pop-up player with details, or a silent preview in the card. */
+  hoverStyle: 'popup' | 'card'
+  /** Pop-up only: how long (ms) the mouse rests on a video before its pop-up opens. */
+  peekDelay: number
+  /** How big the video cards are in VideoView's rows and grids (computers; phones keep theirs). */
+  thumbSize: 'small' | 'medium' | 'large'
 }
 
 /** A Videos Hub category: a stable id, a name and a Material Symbols icon name (e.g. "school"). */

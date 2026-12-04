@@ -2,7 +2,9 @@ import { useStore } from '../data/store'
 import { cx } from '../lib/format'
 import { VideoCategoriesEditor } from './VideoCategoriesEditor'
 import { PresetList } from './VideoSpecs'
-import { DEFAULT_SETTINGS } from '../constants'
+import { DEFAULT_SETTINGS, MAX_PEEK_DELAY } from '../constants'
+import { useEffect, useState } from 'react'
+import { Check, X } from 'lucide-react'
 import type { VideoHubPrefs } from '../types'
 
 /**
@@ -40,6 +42,32 @@ export function VideoViewPrefs() {
           onChange={(v) => v !== prefs.defaultTheme && set({ defaultTheme: v })}
         />
       </Row>
+      <Row title="Thumbnail size" description="How big the videos are in VideoView’s rows and grids, on computers (phones keep theirs).">
+        <Segmented
+          label="Thumbnail size"
+          value={prefs.thumbSize}
+          options={[
+            ['small', 'Small'],
+            ['medium', 'Medium'],
+            ['large', 'Large'],
+          ]}
+          onChange={(v) => v !== prefs.thumbSize && set({ thumbSize: v })}
+        />
+      </Row>
+      <Row title="Hover preview" description="What resting the mouse on a video does (computers only — phones and tablets open the video on a tap). Pop-up: a bigger player with the video’s details. In card: a silent preview inside the card.">
+        <div className="flex flex-wrap items-center gap-3">
+          {prefs.hoverStyle === 'popup' && <DelayInput ms={prefs.peekDelay} onChange={(peekDelay) => peekDelay !== prefs.peekDelay && set({ peekDelay })} />}
+          <Segmented
+            label="Hover preview"
+            value={prefs.hoverStyle}
+            options={[
+              ['popup', 'Pop-up'],
+              ['card', 'In card'],
+            ]}
+            onChange={(v) => v !== prefs.hoverStyle && set({ hoverStyle: v })}
+          />
+        </div>
+      </Row>
       <div>
         <h4 className="text-sm font-bold text-ink">Specs & categories</h4>
         <p className="mb-3 text-xs text-muted">
@@ -62,6 +90,66 @@ export function VideoViewPrefs() {
           </div>
         </div>
       </div>
+    </div>
+  )
+}
+
+/** The pop-up's delay, typed in seconds (0–3). Small ✓ / ✕ appear once it's changed (Enter / Esc too). */
+function DelayInput({ ms, onChange }: { ms: number; onChange: (ms: number) => void }) {
+  const saved = String(ms / 1000)
+  const [draft, setDraft] = useState(saved)
+  useEffect(() => setDraft(String(ms / 1000)), [ms])
+  const n = Number(draft.replace(',', '.'))
+  const valid = draft.trim() !== '' && Number.isFinite(n) && n >= 0 && n * 1000 <= MAX_PEEK_DELAY
+  const dirty = draft !== saved
+  const save = () => {
+    if (!valid) return
+    const next = Math.round(n * 1000)
+    setDraft(String(next / 1000))
+    onChange(next)
+  }
+  const discard = () => setDraft(saved)
+  const small = 'flex h-7 w-7 items-center justify-center rounded-md transition disabled:cursor-not-allowed disabled:opacity-40'
+  return (
+    <div className="flex items-center gap-2 text-sm text-muted">
+      {/* Only while changed; on the left, so the box itself never moves (the controls sit at the row's right edge). */}
+      {dirty && (
+      <span className="flex gap-1">
+        <button type="button" onClick={save} disabled={!valid} title="Save delay" aria-label="Save delay" className={cx(small, 'bg-rmit-navy text-white hover:bg-navy-700 dark:bg-navy-300 dark:hover:bg-navy-200')}>
+          <Check className="h-3.5 w-3.5" strokeWidth={3} />
+        </button>
+        <button type="button" onClick={discard} title="Discard change" aria-label="Discard change" className={cx(small, 'bg-card text-muted shadow-soft hover:text-ink')}>
+          <X className="h-3.5 w-3.5" strokeWidth={2.5} />
+        </button>
+      </span>
+      )}
+      <label htmlFor="peek-delay">Delay</label>
+      <span className={cx('flex items-center rounded-lg bg-card pr-2.5 shadow-soft', dirty && !valid && 'ring-1 ring-rmit-red')}>
+        <input
+          id="peek-delay"
+          type="number"
+          inputMode="decimal"
+          min={0}
+          max={MAX_PEEK_DELAY / 1000}
+          step={0.1}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              save()
+            } else if (e.key === 'Escape' && dirty) {
+              e.preventDefault()
+              e.stopPropagation()
+              discard()
+            }
+          }}
+          aria-label="Pop-up delay in seconds"
+          title="0 to 3 seconds"
+          className="h-9 w-14 rounded-lg bg-transparent pl-2.5 text-right text-sm font-semibold text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        />
+        <span className="pl-1 text-sm text-faint">s</span>
+      </span>
     </div>
   )
 }

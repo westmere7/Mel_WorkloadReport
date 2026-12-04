@@ -26,6 +26,36 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.23.0',
+    date: '2026-12-04',
+    notes: [
+      {
+        kind: 'new',
+        text: 'VideoView: an immersive cover on Home (computers) — the featured video fills the top of the page and fades into it, with quieter featured arrows. The cover shows only on Home, not on a category, time span or search.',
+      },
+      {
+        kind: 'new',
+        text: 'VideoView: hover a video for a pop-up player with its details (Watch, FA folder, task, edit / remove). Settings → VideoView → Hover preview: Pop-up (with a delay you set) or In card.',
+      },
+      {
+        kind: 'new',
+        text: 'Settings → VideoView: Thumbnail size (Small / Medium / Large) for VideoView’s rows and grids.',
+      },
+      {
+        kind: 'improved',
+        text: 'VideoView: search sits in the sidebar under the logo; advanced search opens over the page without moving it; “All” is now “Home”; Category / Time is the list’s heading.',
+      },
+      {
+        kind: 'new',
+        text: 'A footer on the dashboard and VideoView: “Global Content Marketing & Creative (GCMC)” · “Copyright © 2026 RMIT University”.',
+      },
+      {
+        kind: 'new',
+        text: 'Task assets: an “Add video” tile after a line’s videos.',
+      },
+    ],
+  },
+  {
     version: '0.22.1',
     date: '2026-12-04',
     notes: [
