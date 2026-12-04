@@ -20,7 +20,7 @@ import {
   X,
 } from 'lucide-react'
 import type { AssetBreakdown, FunctionConfig, FunctionData, Half, Size, Squad, Task, TaskImage, TaskInput, AssetLine } from '../types'
-import { cleanLines, lineIsEmpty, lineProblems, linesSignature, normalizeLinks, withLooseImages } from '../lib/links'
+import { cleanLines, lineIsEmpty, lineProblems, linesSignature, normalizeLinks, withLooseImages, newLine } from '../lib/links'
 import { AssetLinesEditor } from './TaskAssetsEditors'
 import {
   SIZES,
@@ -64,6 +64,8 @@ interface TaskFormProps {
   starred?: boolean
   /** Open straight on the Assets panel (the task list's right-click "Assets"). */
   initialPanel?: 'assets'
+  /** With initialPanel: 'image' adds a new asset line and opens its image picker. */
+  initialAssetAction?: 'image'
   /** New-task flow: start with this name (a Task List search that found nothing). */
   initialName?: string
 }
@@ -1200,7 +1202,7 @@ function Section({
   )
 }
 
-export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, onOpenExisting, starred: starredProp, initialPanel, initialName }: TaskFormProps) {
+export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, onOpenExisting, starred: starredProp, initialPanel, initialAssetAction, initialName }: TaskFormProps) {
   const { settings, tasks, supportsImages, uploadImage, deleteImage, saveSettings, updateTask } = useStore()
   // What this form compares against: the task as opened, or as last saved from the
   // Assets panel (which commits on its own — see saveAssets).
@@ -1409,7 +1411,12 @@ export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, o
   const [imgError, setImgError] = useState<string | null>(null)
   // Asset lines — name, FA link, demo images / videos per deliverable (see lib/links).
   // Images a task already had on no line show up as one "Demo images" line.
-  const [lines, setLines] = useState<AssetLine[]>(() => withLooseImages(normalizeLinks(initial?.links).lines, initial?.images ?? []))
+  // "Add image" (right-click menu) starts with a fresh asset line whose file picker opens.
+  const [autoPickLineId] = useState<string | null>(() => (initialPanel === 'assets' && initialAssetAction === 'image' ? crypto.randomUUID() : null))
+  const [lines, setLines] = useState<AssetLine[]>(() => {
+    const ls = withLooseImages(normalizeLinks(initial?.links).lines, initial?.images ?? [])
+    return autoPickLineId ? [...ls, { ...newLine(ls), id: autoPickLineId }] : ls
+  })
   const [assetsOpen, setAssetsOpen] = useState(initialPanel === 'assets') // the Assets sub-panel
   const [uploadingByLine, setUploadingByLine] = useState<Record<string, number>>({})
   // A video link typed on some line but not yet added — blocks leaving the panel and saving.
@@ -1951,6 +1958,7 @@ export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, o
           )}
           {imgError && <p className="text-sm font-medium text-rmit-red">{imgError}</p>}
           <AssetLinesEditor
+            autoPickLineId={autoPickLineId}
             lines={lines}
             onChange={setLines}
             onRemoveLine={removeLine}

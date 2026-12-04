@@ -314,17 +314,40 @@ export function VideosHubPage() {
   const q = query.trim().toLowerCase()
   const phoneSearch = searchOpen || !!query
   const win = timeRange ? timeWindow(timeRange, span) : null
+  // Advanced search (the Filters panel under the search box): every group narrows further.
+  const [adv, setAdv] = useState<AdvFilters>(NO_FILTERS)
+  const [advOpen, setAdvOpen] = useState(false)
+  const advCount =
+    (adv.cats.length ? 1 : 0) + (adv.campaigns.length ? 1 : 0) + (adv.squads.length ? 1 : 0) + (adv.people.length ? 1 : 0) +
+    (adv.from || adv.to ? 1 : 0) + (adv.fa !== 'any' ? 1 : 0) + (adv.source !== 'any' ? 1 : 0)
   const filtered = useMemo(
     () =>
       videos.filter(
         (v) =>
           (!category || v.categories.includes(category)) &&
           (!win || inWindow(v, win)) &&
-          (!q || [v.title, v.taskName, v.campaign, v.squad, ...v.categories, ...v.people].some((s) => s.toLowerCase().includes(q))),
+          (!q || [v.title, v.taskName, v.campaign, v.squad, ...v.categories, ...v.people].some((s) => s.toLowerCase().includes(q))) &&
+          (!adv.cats.length || v.categories.some((c) => adv.cats.includes(c))) &&
+          (!adv.campaigns.length || adv.campaigns.includes(v.campaign)) &&
+          (!adv.squads.length || adv.squads.includes(v.squad)) &&
+          (!adv.people.length || v.people.some((pp) => adv.people.includes(pp))) &&
+          (!adv.from || (!!v.date && v.date >= adv.from)) &&
+          (!adv.to || (!!v.date && v.date <= adv.to)) &&
+          (adv.fa === 'any' || (adv.fa === 'yes' ? !!v.faUrl : !v.faUrl)) &&
+          (adv.source === 'any' || (adv.source === 'hub' ? !!v.standaloneId : !v.standaloneId)),
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [videos, category, q, win?.[0], win?.[1]],
+    [videos, category, q, win?.[0], win?.[1], adv],
   )
+  // What the Filters panel offers (only values that some video has), with counts.
+  const facets = useMemo(() => {
+    const tally = (pick: (v: HubVideo) => string[]) => {
+      const m = new Map<string, number>()
+      for (const v of videos) for (const k of pick(v)) if (k) m.set(k, (m.get(k) ?? 0) + 1)
+      return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+    }
+    return { campaigns: tally((v) => [v.campaign]), squads: tally((v) => [v.squad]), people: tally((v) => v.people) }
+  }, [videos])
   const timeCounts = useMemo(
     () => Object.fromEntries(TIME_OPTIONS.map((o) => [o.key, videos.filter((v) => inWindow(v, timeWindow(o.key, span))).length])) as Record<TimeKey, number>,
     [videos, span],
@@ -346,7 +369,7 @@ export function VideosHubPage() {
     writeLocal(MODE_KEY, m)
     clearFilter()
   }
-  const gridMode = Boolean(category || timeRange || q)
+  const gridMode = Boolean(category || timeRange || q || advCount)
   useEffect(() => {
     if (inSettings && (category || timeRange || query.trim())) navigate('/videos')
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -355,6 +378,7 @@ export function VideosHubPage() {
     if (inSettings) navigate('/videos')
     clearFilter()
     setQuery('')
+    setAdv(NO_FILTERS)
   }
   // Esc in a category or a search → back to everything. (With a video open, Esc closes the
   // video instead — the detail view handles it first and marks the key as used.)
@@ -367,6 +391,8 @@ export function VideosHubPage() {
       setCategory(null)
       setTimeRange(null)
       setQuery('')
+      setAdv(NO_FILTERS)
+      setAdvOpen(false)
       searchRef.current?.blur()
     }
     document.addEventListener('keydown', onKey)
@@ -638,12 +664,32 @@ export function VideosHubPage() {
                   <X className="h-3.5 w-3.5" />
                 </button>
               )}
+              {/* Advanced search: a small icon in the bar (a red dot when filters are on). */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault()
+                  setAdvOpen((o) => !o)
+                }}
+                aria-expanded={advOpen}
+                aria-label={advCount ? `Advanced search — ${advCount} filter${advCount === 1 ? '' : 's'} on` : 'Advanced search'}
+                title="Advanced search"
+                className={cx(
+                  'relative -mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition',
+                  advOpen ? 'bg-subtle text-ink' : advCount ? 'text-ink hover:bg-subtle' : 'text-faint hover:bg-subtle hover:text-ink',
+                )}
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+                {advCount > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-rmit-red ring-2 ring-card" />}
+              </button>
             </label>
             {phoneSearch && (
               <button
                 type="button"
                 onClick={() => {
                   setQuery('')
+                  setAdv(NO_FILTERS)
+                  setAdvOpen(false)
                   setSearchOpen(false)
                 }}
                 className="shrink-0 text-sm font-semibold text-muted transition hover:text-ink md:hidden"
@@ -652,6 +698,17 @@ export function VideosHubPage() {
               </button>
             )}
           </div>
+
+          {advOpen && (
+            <AdvancedSearch
+              value={adv}
+              onChange={setAdv}
+              onClose={() => setAdvOpen(false)}
+              results={filtered.length}
+              categories={(settings.videoCategories ?? []).filter((c) => videos.some((v) => v.categories.includes(c.name)))}
+              facets={facets}
+            />
+          )}
 
           {/* Phones: the sidebar's browse list as one chip row — a Category / Time switch first,
               then the categories or the time spans (a custom span adds two date fields). */}
@@ -703,7 +760,7 @@ export function VideosHubPage() {
 
           {/* ── Featured card ── (taken down while a video is open, restarted fresh after — see YtPlayer) */}
           {!cover && loading && <CoverSkeleton />}
-          {cover && (
+          {cover && !q && !advCount && (
             <section className="relative mt-5 h-[clamp(340px,54vh,580px)] overflow-hidden rounded-3xl bg-black text-white">
               {open || TOUCH ? (
                 <img src={ytPoster(cover.videoId, true)} alt="" className="absolute inset-0 h-full w-full object-cover" />
@@ -806,10 +863,18 @@ export function VideosHubPage() {
           ) : gridMode ? (
             <section className="mt-9">
               <h3 className="text-2xl font-semibold tracking-tight">
-                {activeLabel ?? 'Search'}
+                {activeLabel ?? (q ? 'Search' : 'Filtered')}
                 <span className="ml-2 text-sm font-medium text-muted">
                   {filtered.length} video{filtered.length === 1 ? '' : 's'}
                   {q && <> matching “{query.trim()}”</>}
+                  {advCount > 0 && (
+                    <>
+                      {' '}· {advCount} filter{advCount === 1 ? '' : 's'}{' '}
+                      <button type="button" onClick={() => setAdv(NO_FILTERS)} className="font-semibold text-ink underline decoration-line underline-offset-4 hover:decoration-ink">
+                        clear
+                      </button>
+                    </>
+                  )}
                 </span>
               </h3>
               {filtered.length ? (
@@ -1061,6 +1126,123 @@ function useDragScroll(ref: React.RefObject<HTMLDivElement>) {
     // Images and links would otherwise start the browser's own drag-and-drop.
     onDragStart: (e: React.DragEvent) => e.preventDefault(),
   }
+}
+
+interface AdvFilters {
+  cats: string[]
+  campaigns: string[]
+  squads: string[]
+  people: string[]
+  from: string
+  to: string
+  fa: 'any' | 'yes' | 'no'
+  source: 'any' | 'task' | 'hub'
+}
+const NO_FILTERS: AdvFilters = { cats: [], campaigns: [], squads: [], people: [], from: '', to: '', fa: 'any', source: 'any' }
+
+/** Advanced search: narrow by category, campaign, squad, people, upload date, FA link and source. */
+function AdvancedSearch({
+  value,
+  onChange,
+  onClose,
+  results,
+  categories,
+  facets,
+}: {
+  value: AdvFilters
+  onChange: (v: AdvFilters) => void
+  onClose: () => void
+  results: number
+  categories: { name: string; icon: string }[]
+  facets: { campaigns: [string, number][]; squads: [string, number][]; people: [string, number][] }
+}) {
+  const toggle = (key: 'cats' | 'campaigns' | 'squads' | 'people', k: string) =>
+    onChange({ ...value, [key]: value[key].includes(k) ? value[key].filter((x) => x !== k) : [...value[key], k] })
+  const chip = (on: boolean) =>
+    cx(
+      'inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition',
+      on ? 'bg-ink text-card' : 'bg-subtle text-muted hover:text-ink',
+    )
+  const Group = ({ label, children }: { label: string; children: React.ReactNode }) => (
+    <div className="grid gap-2 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-4">
+      <p className="pt-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-faint">{label}</p>
+      <div className="flex flex-wrap gap-1.5">{children}</div>
+    </div>
+  )
+  const list = (key: 'campaigns' | 'squads' | 'people', items: [string, number][]) =>
+    items.map(([k, n]) => (
+      <button key={k} type="button" aria-pressed={value[key].includes(k)} onClick={() => toggle(key, k)} className={chip(value[key].includes(k))}>
+        {k}
+        <span className="font-medium opacity-60">{n}</span>
+      </button>
+    ))
+  const seg = <T extends string>(key: 'fa' | 'source', opts: [T, string][]) =>
+    opts.map(([k, label]) => (
+      <button key={k} type="button" aria-pressed={value[key] === k} onClick={() => onChange({ ...value, [key]: k })} className={chip(value[key] === k)}>
+        {label}
+      </button>
+    ))
+  return (
+    <section aria-label="Advanced search" className="mt-3 space-y-4 rounded-3xl bg-card p-5 shadow-sm ring-1 ring-line sm:p-6">
+      <Group label="Category">
+        {categories.map((c) => (
+          <button key={c.name} type="button" aria-pressed={value.cats.includes(c.name)} onClick={() => toggle('cats', c.name)} className={chip(value.cats.includes(c.name))}>
+            <MIcon name={c.icon} size={14} />
+            {c.name}
+          </button>
+        ))}
+      </Group>
+      {facets.campaigns.length > 0 && <Group label="Campaign">{list('campaigns', facets.campaigns)}</Group>}
+      {facets.squads.length > 0 && <Group label="Squad">{list('squads', facets.squads)}</Group>}
+      {facets.people.length > 0 && <Group label="People">{list('people', facets.people)}</Group>}
+      <Group label="Uploaded">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+          <input
+            type="date"
+            value={value.from}
+            max={value.to || undefined}
+            onChange={(e) => onChange({ ...value, from: e.target.value })}
+            aria-label="Uploaded from"
+            className="rounded-xl border border-line bg-surface px-2.5 py-1.5 text-xs text-ink outline-none [color-scheme:light] focus:border-faint dark:[color-scheme:dark]"
+          />
+          to
+          <input
+            type="date"
+            value={value.to}
+            min={value.from || undefined}
+            onChange={(e) => onChange({ ...value, to: e.target.value })}
+            aria-label="Uploaded to"
+            className="rounded-xl border border-line bg-surface px-2.5 py-1.5 text-xs text-ink outline-none [color-scheme:light] focus:border-faint dark:[color-scheme:dark]"
+          />
+        </div>
+      </Group>
+      <Group label="Final artwork">
+        {seg('fa', [
+          ['any', 'Any'],
+          ['yes', 'Has FA link'],
+          ['no', 'No FA link'],
+        ])}
+      </Group>
+      <Group label="Source">
+        {seg('source', [
+          ['any', 'Any'],
+          ['task', 'On tasks'],
+          ['hub', 'Added here'],
+        ])}
+      </Group>
+      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-4">
+        <button type="button" onClick={() => onChange(NO_FILTERS)} className="mr-auto text-sm font-semibold text-muted transition hover:text-ink">
+          Clear all
+        </button>
+        <span className="text-sm text-muted">
+          {results} video{results === 1 ? '' : 's'}
+        </span>
+        <button type="button" onClick={onClose} className="btn-primary px-4 py-2">
+          Done
+        </button>
+      </div>
+    </section>
+  )
 }
 
 /** Loading placeholders — the same shapes and sizes as the real cover, rows and menu,

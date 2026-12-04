@@ -26,6 +26,24 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.21.0',
+    date: '2026-12-04',
+    notes: [
+      {
+        kind: 'new',
+        text: 'VideoView advanced search: the filter icon in the search bar narrows by category, campaign, squad, people, upload date, FA link and source. Search results no longer show the cover video.',
+      },
+      {
+        kind: 'new',
+        text: 'Task List right-click: Add asset ▸ Add image (opens the Assets panel on a new line with the file picker) or Add video (quick add, ready for the link).',
+      },
+      {
+        kind: 'improved',
+        text: 'Link fields (FA and video links) have a × to clear them quickly — in Quick add, the Assets panel and VideoView.',
+      },
+    ],
+  },
+  {
     version: '0.20.3',
     date: '2026-12-04',
     notes: [

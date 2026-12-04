@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ExternalLink, Loader2, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import { useStore } from '../../data/store'
 import { useAuth } from '../../lib/auth'
@@ -11,6 +11,7 @@ import { FaLinkInput } from '../FaLinkInput'
 import { VideoCategoryPicker } from '../VideoCategoryChips'
 import { VideoViewPrefs } from '../VideoViewPrefs'
 import { RemoveVideoDialog } from './RemoveVideoDialog'
+import { ClearButton } from '../ui/ClearButton'
 import type { HubVideo } from '../../lib/hubVideos'
 import type { StandaloneVideo } from '../../types'
 
@@ -308,6 +309,7 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
   const { settings, saveSettings } = useStore()
   const { user } = useAuth()
   const [url, setUrl] = useState(initial?.url ?? '')
+  const urlRef = useRef<HTMLInputElement>(null)
   const [title, setTitle] = useState(initial?.title ?? '')
   const [titleTouched, setTitleTouched] = useState(!!initial)
   const [cats, setCats] = useState<string[]>(initial?.categories ?? [])
@@ -413,14 +415,26 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
         <div className="flex items-center gap-3">
           {ytId && <img src={ytPoster(ytId)} alt="" className="h-12 w-[86px] shrink-0 rounded-lg object-cover" />}
           <div className="min-w-0 flex-1">
-            <input
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://youtu.be/…"
-              aria-label="YouTube link"
-              autoFocus={!initial}
-              className={cx('input', (linkProblem || dupe || checked?.state === 'bad') && 'border-rmit-red')}
-            />
+            <span className="relative block">
+              <input
+                ref={urlRef}
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                placeholder="https://youtu.be/…"
+                aria-label="YouTube link"
+                autoFocus={!initial}
+                className={cx('input', url && 'pr-9', (linkProblem || dupe || checked?.state === 'bad') && 'border-rmit-red')}
+              />
+              {url && (
+                <ClearButton
+                  label="Clear YouTube link"
+                  onClear={() => {
+                    setUrl('')
+                    urlRef.current?.focus()
+                  }}
+                />
+              )}
+            </span>
             {ytId && checked?.state === 'checking' && (
               <p className="mt-1 inline-flex items-center gap-1.5 text-[11px] text-muted">
                 <Loader2 className="h-3 w-3 animate-spin" /> Checking with YouTube…

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
+import { ClearButton } from './ui/ClearButton'
 import { ExternalLink, Link2, Replace } from 'lucide-react'
 import { checkAssetUrl, linkHost } from '../lib/links'
 import { describeSharing, faSuggestions, sharingOf, useFaUses } from '../lib/faLinks'
@@ -38,6 +39,7 @@ export function FaLinkInput({
   placeholder?: string
 }) {
   const uses = useFaUses()
+  const inputRef = useRef<HTMLInputElement>(null)
   const [focused, setFocused] = useState(false)
   const [dismissed, setDismissed] = useState(false)
   const [active, setActive] = useState(0)
@@ -59,6 +61,7 @@ export function FaLinkInput({
           <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 rounded bg-subtle px-1.5 py-px text-[10px] font-bold text-muted">FA</span>
         )}
         <input
+          ref={inputRef}
           value={value}
           onChange={(e) => {
             onChange(e.target.value)
@@ -92,7 +95,7 @@ export function FaLinkInput({
           aria-label="FA link"
           aria-autocomplete="list"
           autoComplete="off"
-          className={cx('input w-full', prefix && 'pl-10', check?.ok && 'pr-9', check && !check.ok && 'border-rmit-red', inputClassName)}
+          className={cx('input w-full', prefix && 'pl-10', value && (check?.ok ? 'pr-16' : 'pr-9'), check && !check.ok && 'border-rmit-red', inputClassName)}
         />
         {check?.ok && (
           <a
@@ -100,10 +103,20 @@ export function FaLinkInput({
             target="_blank"
             rel="noopener noreferrer"
             title={`Open ${check.url}`}
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted transition hover:bg-subtle hover:text-ink"
+            className="absolute right-8 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted transition hover:bg-subtle hover:text-ink"
           >
             <ExternalLink className="h-3.5 w-3.5" />
           </a>
+        )}
+
+        {value && (
+          <ClearButton
+            label="Clear FA link"
+            onClear={() => {
+              onChange('')
+              inputRef.current?.focus()
+            }}
+          />
         )}
 
         {/* Links already in use — pick one so shared assets point at the same folder. */}

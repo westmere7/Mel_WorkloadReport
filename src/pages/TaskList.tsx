@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   ArrowDownUp,
+  ImagePlus,
+  Video,
   CalendarRange,
   Check,
   ChevronDown,
@@ -208,9 +210,17 @@ export function TaskList({ seed, embedded = false }: { seed?: URLSearchParams; e
   const closeEditing = () => {
     setEditing(null)
     setEditAssets(false)
+    setAssetAction(null)
   }
   const [menu, setMenu] = useState<{ task: Task; x: number; y: number } | null>(null)
-  const [quickAdd, setQuickAdd] = useState<Task | null>(null)
+  const [quickAdd, setQuickAdd] = useState<{ task: Task; focus?: 'video' } | null>(null)
+  // The Assets panel can open straight on "add an image": a new asset line, file picker open.
+  const [assetAction, setAssetAction] = useState<'image' | null>(null)
+  const openAssets = (t: Task, action: 'image' | null = null) => {
+    setAssetAction(action)
+    setEditAssets(true)
+    setEditing(t)
+  }
   const [viewing, setViewing] = useState<Task | null>(null) // read-only details (menu → View details)
   const [logTask, setLogTask] = useState<Task | null>(null) // edit history (menu)
   const [deleting, setDeleting] = useState<Task | null>(null)
@@ -332,7 +342,17 @@ export function TaskList({ seed, embedded = false }: { seed?: URLSearchParams; e
       ],
       canEdit
         ? [
-            { label: 'Add asset…', icon: <Plus className={ic} />, onSelect: () => setQuickAdd(t) },
+            {
+              label: 'Add asset',
+              icon: <Plus className={ic} />,
+              onSelect: () => {},
+              submenu: [
+                // An image is uploaded in the Assets panel (a new asset line, file picker open).
+                { label: 'Add image', icon: <ImagePlus className={ic} />, onSelect: () => openAssets(t, 'image') },
+                // A video: the quick add, its video link field ready to fill.
+                { label: 'Add video', icon: <Video className={ic} />, onSelect: () => setQuickAdd({ task: t, focus: 'video' }) },
+              ],
+            },
             {
               label: 'Assets',
               hint: lineCount ? String(lineCount) : undefined,
@@ -815,14 +835,14 @@ export function TaskList({ seed, embedded = false }: { seed?: URLSearchParams; e
       <TaskLogModal task={logTask ? (tasks.find((x) => x.id === logTask.id) ?? logTask) : null} open={Boolean(logTask)} onClose={() => setLogTask(null)} />
       {quickAdd && (
         <QuickAddAssetModal
-          key={quickAdd.id}
-          task={quickAdd}
+          key={quickAdd.task.id}
+          task={quickAdd.task}
+          focus={quickAdd.focus}
           onClose={() => setQuickAdd(null)}
           onOpenFull={() => {
-            const t = tasks.find((x) => x.id === quickAdd.id) ?? quickAdd
+            const t = tasks.find((x) => x.id === quickAdd.task.id) ?? quickAdd.task
             setQuickAdd(null)
-            setEditAssets(true)
-            setEditing(t)
+            openAssets(t)
           }}
         />
       )}
@@ -847,6 +867,7 @@ export function TaskList({ seed, embedded = false }: { seed?: URLSearchParams; e
               onCancel={closeEditing}
               onDelete={() => setDeleting(editing)}
               initialPanel={editAssets ? 'assets' : undefined}
+              initialAssetAction={editAssets ? (assetAction ?? undefined) : undefined}
             />
           ) : (
             <TaskDetails task={editing} onClose={closeEditing} />

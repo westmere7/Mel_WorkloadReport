@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, ChevronsUpDown, ExternalLink, ImagePlus, Loader2, Play, Plus, Trash2, Video, X } from 'lucide-react'
 import type { AssetLine, ShowcaseVideo, TaskImage } from '../types'
 import { VideoCategoryPicker } from './VideoCategoryChips'
+import { ClearButton } from './ui/ClearButton'
 import { MAX_LINES, MAX_VIDEOS_PER_LINE, autoAssetName, checkAssetUrl, duplicateNames, lineIsEmpty, lineProblems, linkHost, makeVideo, newLine, parseVideoUrl, verifyVideo, videoThumb } from '../lib/links'
 import { ACCEPTED_IMAGE_TYPES } from '../lib/image'
 import { cx } from '../lib/format'
@@ -30,9 +31,12 @@ export function AssetLinesEditor({
   onPendingChange,
   showProblems,
   taskId,
+  autoPickLineId,
 }: {
   lines: AssetLine[]
   onChange: (next: AssetLine[]) => void
+  /** This line opens its image picker as it appears (right-click → Add asset → Add image). */
+  autoPickLineId?: string | null
   /** The task being edited (undefined for a new one) — for shared-FA lookups. */
   taskId?: string
   /** Remove a whole line (the form also drops its uploaded images). */
@@ -66,7 +70,8 @@ export function AssetLinesEditor({
   const update = (id: string, patch: Partial<AssetLine>) => onChange(lines.map((l) => (l.id === id ? { ...l, ...patch } : l)))
   const imgById = new Map(images.map((i) => [i.id, i]))
   // Lines the task already had open collapsed (a one-row summary); new ones open expanded.
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(lines.filter((l) => !lineIsEmpty(l)).map((l) => l.id)))
+  // (The line made by "Add image" always starts open — its picker lives inside it.)
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(lines.filter((l) => !lineIsEmpty(l) && l.id !== autoPickLineId).map((l) => l.id)))
   const toggle = (id: string) =>
     setCollapsed((s) => {
       const n = new Set(s)
@@ -131,6 +136,7 @@ export function AssetLinesEditor({
       {lines.map((l, i) => (
         <LineCard
           key={l.id}
+          autoPick={l.id === autoPickLineId}
           index={i}
           line={l}
           taskId={taskId}
@@ -257,6 +263,7 @@ export function LineSummary({
 }
 
 function LineCard({
+  autoPick,
   index,
   line,
   taskId,
@@ -302,10 +309,18 @@ function LineCard({
   /** Stable (parent useCallback) — keyed by line id so the effects below don't re-run each render. */
   setPending: (lineId: string, on: boolean) => void
   showProblems: boolean
+  autoPick?: boolean
 }) {
   const fileRef = useRef<HTMLInputElement>(null)
+  // Opened from "Add image": the picker opens straight away (the menu click still counts as
+  // the user's go-ahead). Without image uploads (local mode) the new line just waits.
+  useEffect(() => {
+    if (autoPick && canUpload) fileRef.current?.click()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [videoOpen, setVideoOpen] = useState(false)
   const [vUrl, setVUrl] = useState('')
+  const vRef = useRef<HTMLInputElement>(null)
   const [vErr, setVErr] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
   // Videos Hub categories for the video being added (required, one or more).
@@ -505,7 +520,9 @@ function LineCard({
       {videoOpen && (
         <div className="ml-8 mt-2 space-y-1">
           <div className="flex flex-wrap gap-2">
+            <span className="relative flex min-w-[14rem] flex-1">
             <input
+              ref={vRef}
               autoFocus
               value={vUrl}
               onChange={(e) => {
@@ -520,8 +537,19 @@ function LineCard({
               }}
               placeholder="YouTube or Vimeo link — https://youtu.be/…"
               aria-label="Video link"
-              className={cx('input min-w-[14rem] flex-1 py-1.5 text-sm', parsed && !parsed.ok && 'border-rmit-red')}
+              className={cx('input w-full py-1.5 text-sm', vUrl && 'pr-9', parsed && !parsed.ok && 'border-rmit-red')}
             />
+            {vUrl && (
+              <ClearButton
+                label="Clear video link"
+                onClear={() => {
+                  setVUrl('')
+                  setVErr(null)
+                  vRef.current?.focus()
+                }}
+              />
+            )}
+            </span>
             <VideoCategoryPicker
               value={vCats}
               onChange={(c) => {

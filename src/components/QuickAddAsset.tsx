@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Loader2, Paperclip } from 'lucide-react'
 import { Modal } from './ui/Modal'
 import { useStore } from '../data/store'
 import { autoAssetName, checkAssetUrl, makeVideo, normalizeLinks, parseVideoUrl, verifyVideo, videoThumb } from '../lib/links'
 import { FaLinkInput } from './FaLinkInput'
 import { VideoCategoryPicker } from './VideoCategoryChips'
+import { ClearButton } from './ui/ClearButton'
 import { cx, toMessage } from '../lib/format'
 import type { AssetLine, Task } from '../types'
 
@@ -15,13 +16,25 @@ import type { AssetLine, Task } from '../types'
  * optional, but checked when given — the video with its provider as it's typed.
  * Demo IMAGES need the full Assets panel (uploads are tidied up there on cancel).
  */
-export function QuickAddAssetModal({ task, onClose, onOpenFull }: { task: Task; onClose: () => void; onOpenFull: () => void }) {
+export function QuickAddAssetModal({
+  task,
+  onClose,
+  onOpenFull,
+  focus,
+}: {
+  task: Task
+  onClose: () => void
+  onOpenFull: () => void
+  /** 'video': opened from "Add video" — the video link field gets the cursor. */
+  focus?: 'video'
+}) {
   const { tasks, updateTask } = useStore()
   const live = tasks.find((t) => t.id === task.id) ?? task
   const lines = normalizeLinks(live.links).lines
   const [name, setName] = useState(() => autoAssetName(lines, lines.length))
   const [fa, setFa] = useState('')
   const [video, setVideo] = useState('')
+  const videoRef = useRef<HTMLInputElement>(null)
   // Videos Hub categories — required (one or more) once a video is given.
   const [cats, setCats] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
@@ -117,7 +130,7 @@ export function QuickAddAssetModal({ task, onClose, onOpenFull }: { task: Task; 
         </p>
 
         <Field label="Asset name" required>
-          <input autoFocus value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} aria-label="Asset name" className={cx('input', nameProblem && 'border-rmit-red')} />
+          <input autoFocus={focus !== 'video'} value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} aria-label="Asset name" className={cx('input', nameProblem && 'border-rmit-red')} />
           {nameProblem && <Note bad>{nameProblem}</Note>}
         </Field>
 
@@ -127,13 +140,26 @@ export function QuickAddAssetModal({ task, onClose, onOpenFull }: { task: Task; 
         </Field>
 
         <Field label="Demo video" hint="optional — YouTube or Vimeo link">
-          <input
-            value={video}
-            onChange={(e) => setVideo(e.target.value)}
-            placeholder="https://youtu.be/…"
-            aria-label="Demo video link"
-            className={cx('input', vParse && (!vParse.ok || vState?.state === 'bad') && 'border-rmit-red')}
-          />
+          <span className="relative block">
+            <input
+              ref={videoRef}
+              autoFocus={focus === 'video'}
+              value={video}
+              onChange={(e) => setVideo(e.target.value)}
+              placeholder="https://youtu.be/…"
+              aria-label="Demo video link"
+              className={cx('input', video && 'pr-9', vParse && (!vParse.ok || vState?.state === 'bad') && 'border-rmit-red')}
+            />
+            {video && (
+              <ClearButton
+                label="Clear video link"
+                onClear={() => {
+                  setVideo('')
+                  videoRef.current?.focus()
+                }}
+              />
+            )}
+          </span>
           {vParse && !vParse.ok && <Note bad>{vParse.reason}</Note>}
           {vParse?.ok && (!vState || vState.state === 'checking') && (
             <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted">
