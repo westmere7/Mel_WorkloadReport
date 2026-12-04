@@ -23,7 +23,16 @@ const today = () => {
  * and an overview table of EVERY video the hub shows — from tasks or added here.
  * Videos added here are kept in settings.hubVideos; ones on tasks are managed on the task.
  */
-export function HubSettings({ videos, onOpenVideo, onOpenTask }: { videos: HubVideo[]; onOpenVideo: (v: HubVideo) => void; onOpenTask: (taskId: string) => void }) {
+export function HubSettings({
+  videos,
+  onOpenVideo,
+  onOpenTask,
+}: {
+  videos: HubVideo[]
+  onOpenVideo: (v: HubVideo) => void
+  /** Opens a task's details — or, with 'assets', straight on its Assets panel (to edit its videos). */
+  onOpenTask: (taskId: string, on?: 'details' | 'assets') => void
+}) {
   const { settings, saveSettings } = useStore()
   const [editing, setEditing] = useState<StandaloneVideo | null>(null)
   const [removing, setRemoving] = useState<StandaloneVideo | null>(null)
@@ -33,9 +42,9 @@ export function HubSettings({ videos, onOpenVideo, onOpenTask }: { videos: HubVi
   const [source, setSource] = useState<'all' | 'task' | 'hub'>('all')
   const [tab, setTabState] = useState<'settings' | 'videos'>(() => {
     try {
-      return localStorage.getItem('mwr.hub.settingsTab') === 'videos' ? 'videos' : 'settings'
+      return localStorage.getItem('mwr.hub.settingsTab') === 'settings' ? 'settings' : 'videos'
     } catch {
-      return 'settings'
+      return 'videos'
     }
   })
   const setTab = (t: 'settings' | 'videos') => {
@@ -92,12 +101,12 @@ export function HubSettings({ videos, onOpenVideo, onOpenTask }: { videos: HubVi
         </div>
       </section>
 
-      {/* ── Two tabs under the Add form: Settings | All videos (remembered per browser) ── */}
+      {/* ── Two tabs under the Add form: All videos (default) | Settings — remembered per browser ── */}
       <div role="tablist" aria-label="VideoView settings" className="inline-flex items-center gap-0.5 rounded-xl bg-card p-1 shadow-soft ring-1 ring-line">
         {(
           [
-            ['settings', 'Settings', null],
             ['videos', 'All videos', videos.length],
+            ['settings', 'Settings', null],
           ] as const
         ).map(([k, label, n]) => (
           <button
@@ -205,6 +214,16 @@ export function HubSettings({ videos, onOpenVideo, onOpenTask }: { videos: HubVi
                     )}
                   </div>
                 </div>
+                {!own && v.taskId && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenTask(v.taskId!, 'assets')}
+                    aria-label={`Edit ${v.title} on its task`}
+                    className="shrink-0 rounded-md p-1.5 text-muted transition hover:bg-subtle hover:text-ink"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                )}
                 {own && (
                   <div className="flex shrink-0 flex-col gap-1">
                     <button type="button" onClick={() => setEditing(own)} aria-label={`Edit ${v.title}`} className="rounded-md p-1.5 text-muted transition hover:bg-subtle hover:text-ink">
@@ -284,6 +303,18 @@ export function HubSettings({ videos, onOpenVideo, onOpenTask }: { videos: HubVi
                     </td>
                     <td className="whitespace-nowrap px-3 py-3 text-muted">{formatDate(v.date)}</td>
                     <td className="py-3 pl-3 pr-6 text-right sm:pr-7">
+                      {/* On a task: edit it there (the task opens on its Assets). Added here: edit / remove. */}
+                      {!own && v.taskId && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenTask(v.taskId!, 'assets')}
+                          title="Edit on its task (opens the task’s assets)"
+                          aria-label={`Edit ${v.title} on its task`}
+                          className="rounded-md p-1.5 text-muted transition hover:bg-subtle hover:text-ink"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                      )}
                       {own && (
                         <span className="inline-flex items-center gap-0.5">
                           <button type="button" onClick={() => setEditing(own)} title="Edit" aria-label={`Edit ${v.title}`} className="rounded-md p-1.5 text-muted transition hover:bg-subtle hover:text-ink">

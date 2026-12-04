@@ -21,12 +21,15 @@ export function VideoCategoryPicker({
   invalid = false,
   disabled = false,
   label = 'Video categories',
+  block = false,
 }: {
   value: string[]
   onChange: (ids: string[]) => void
   invalid?: boolean
   disabled?: boolean
   label?: string
+  /** Fill the width it's given (e.g. under a video's thumbnail). */
+  block?: boolean
 }) {
   const { settings } = useStore()
   const cats = settings.videoCategories ?? []
@@ -89,7 +92,8 @@ export function VideoCategoryPicker({
         aria-label={`${label}: ${chosen.length ? chosen.map((c) => c.name).join(', ') : 'none picked'}`}
         title={chosen.length ? chosen.map((c) => c.name).join(', ') : 'Pick a VideoView category'}
         className={cx(
-          'inline-flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-lg border bg-card pl-2 pr-1.5 text-xs transition disabled:opacity-50',
+          'h-8 min-w-0 max-w-full items-center gap-1.5 rounded-lg border bg-card pl-2 pr-1.5 text-xs transition disabled:opacity-50',
+          block ? 'flex w-full' : 'inline-flex',
           invalid && !chosen.length ? 'border-rmit-red text-rmit-red' : open ? 'border-ink/40 text-ink' : 'border-line text-ink hover:border-ink/30',
         )}
       >
@@ -102,7 +106,7 @@ export function VideoCategoryPicker({
         ) : (
           <span className={cx('truncate', invalid ? 'font-medium' : 'text-muted')}>Pick a category</span>
         )}
-        <ChevronDown className={cx('h-3.5 w-3.5 shrink-0 text-faint transition-transform', open && 'rotate-180')} />
+        <ChevronDown className={cx('h-3.5 w-3.5 shrink-0 text-faint transition-transform', block && 'ml-auto', open && 'rotate-180')} />
       </button>
       {open &&
         pos &&

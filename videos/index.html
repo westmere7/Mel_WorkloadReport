@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <!-- GCMC VideoView's own entry (the same app as index.html): only the title and link
+         preview differ. vercel.json serves it for /videos and /videos/*. -->
+    <meta charset="UTF-8" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GCMC VideoView</title>
+    <meta name="description" content="Watch RMIT GCMC’s latest videos and get straight to the final files." />
+    <!-- Link previews (Teams, Slack, email…): crawlers read these before any script runs. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="GCMC VideoView" />
+    <meta property="og:title" content="GCMC VideoView" />
+    <meta property="og:description" content="Watch RMIT GCMC’s latest videos and get straight to the final files." />
+    <meta property="og:url" content="https://mel-workload-report.vercel.app/videos" />
+    <meta property="og:image" content="https://mel-workload-report.vercel.app/og-videoview.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="RMIT GCMC VideoView — the team’s video work, in one place" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="GCMC VideoView" />
+    <meta name="twitter:description" content="Watch RMIT GCMC’s latest videos and get straight to the final files." />
+    <meta name="twitter:image" content="https://mel-workload-report.vercel.app/og-videoview.jpg" />
+    <script>
+      // Apply the saved/system theme before first paint (avoids a flash).
+      (function () {
+        try {
+          var t = localStorage.getItem('mwr.theme')
+          // GCMC VideoView opens in its own default theme (Settings → VideoView; dark until set).
+          if (!t && location.pathname.indexOf('/videos') === 0) t = localStorage.getItem('mwr.hub.defaultTheme') || 'dark'
+          if (!t || t === 'system') t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+          if (t === 'dark') document.documentElement.classList.add('dark')
+        } catch (e) {}
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,5 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "rewrites": [
+    { "source": "/videos", "destination": "/videos/index.html" },
+    { "source": "/videos/(.*)", "destination": "/videos/index.html" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
 }

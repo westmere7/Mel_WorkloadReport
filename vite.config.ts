@@ -52,6 +52,13 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(readVersion()),
   },
+  // Two HTML entries, one app: /videos (GCMC VideoView) has its own page so link
+  // previews show its title, description and image; vercel.json routes /videos/* to it.
+  build: {
+    rollupOptions: {
+      input: { main: 'index.html', videoview: 'videos/index.html' },
+    },
+  },
   server: {
     // Honour a PORT assigned by the environment (e.g. the preview harness),
     // falling back to the usual dev port. Read via globalThis so we don't need

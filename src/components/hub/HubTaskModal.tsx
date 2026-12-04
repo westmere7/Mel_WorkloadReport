@@ -12,12 +12,12 @@ import type { TaskInput } from '../../types'
  * hub Settings table). Everyone sees its details; signed-in team members can also
  * edit it — the whole task, or straight to its assets — without leaving the hub.
  */
-export function HubTaskModal({ taskId, onClose }: { taskId: string | null; onClose: () => void }) {
+export function HubTaskModal({ taskId, onClose, startOn = 'details' }: { taskId: string | null; onClose: () => void; startOn?: 'details' | 'assets' }) {
   const { tasks, updateTask } = useStore()
   const { canEdit } = useAuth()
   const task = taskId ? tasks.find((t) => t.id === taskId) : undefined
   const [mode, setMode] = useState<'details' | 'edit' | 'assets'>('details')
-  useEffect(() => setMode('details'), [taskId])
+  useEffect(() => setMode(startOn), [taskId, startOn])
 
   const editing = canEdit && task && mode !== 'details'
   return (

@@ -175,6 +175,11 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
  * few demos (open the image / video) and what the demo holds. Shared by the task form
  * and the read-only task view.
  */
+/** Demo tiles on an asset line: one width for images and videos alike. */
+const TILE = 'w-[156px] shrink-0'
+const TILE_REMOVE =
+  'absolute right-1 top-1 rounded-md bg-black/55 p-0.5 text-white opacity-0 transition hover:bg-black/75 focus-visible:opacity-100 group-hover:opacity-100'
+
 export function LineSummary({
   line,
   images,
@@ -448,70 +453,52 @@ function LineCard({
       {nameMissing && <p className="ml-8 mt-1 text-[11px] font-medium text-rmit-red">Give this line a name.</p>}
       {duplicate && <p className="ml-8 mt-1 text-[11px] font-medium text-rmit-red">Another line on this task already has this name.</p>}
 
-      {/* Demo: the images + videos on this line (added with the buttons above). */}
+      {/* Demo: the line's images and videos as equal tiles (added with the buttons above).
+          A video's VideoView category sits right under its own thumbnail. */}
       {demoCount + uploading > 0 && (
-      <div className="ml-8 mt-2.5 flex flex-wrap items-center gap-2">
-        <span className="mr-1 text-[10px] font-bold uppercase tracking-wide text-muted">Demo</span>
-        {images.map((img) => (
-          <div key={img.id} className="group relative h-14 w-14 overflow-hidden rounded-lg border border-line bg-subtle">
-            <img src={img.url} alt="" loading="lazy" onClick={() => onOpenImage(img.url)} className="h-full w-full cursor-zoom-in object-cover" />
-            <button
-              type="button"
-              onClick={() => onRemoveImage(img.id)}
-              title="Remove image"
-              className="absolute right-0.5 top-0.5 rounded bg-black/55 p-0.5 text-white opacity-0 transition hover:bg-black/75 group-hover:opacity-100"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          </div>
-        ))}
-        {Array.from({ length: uploading }).map((_, i) => (
-          <div key={`up-${i}`} className="flex h-14 w-14 items-center justify-center rounded-lg border border-line bg-subtle">
-            <Loader2 className="h-4 w-4 animate-spin text-muted" />
-          </div>
-        ))}
-        {line.videos.map((v) => {
-          const thumb = videoThumb(v)
-          return (
-            <div key={v.id} className="group relative h-14 w-[100px] overflow-hidden rounded-lg border border-line bg-black/80">
-              <a href={v.url} target="_blank" rel="noopener noreferrer" title={v.title ?? v.url} className="block h-full w-full">
-                {thumb && <img src={thumb} alt="" loading="lazy" className="h-full w-full object-cover" />}
-                <span className="absolute inset-0 flex items-center justify-center">
-                  <span className="rounded-full bg-black/60 p-1 text-white">
-                    <Play className="h-3 w-3 fill-current" />
-                  </span>
-                </span>
-              </a>
-              <button
-                type="button"
-                onClick={() => removeVideo(v)}
-                title="Remove video"
-                className="absolute right-0.5 top-0.5 rounded bg-black/55 p-0.5 text-white opacity-0 transition hover:bg-black/75 group-hover:opacity-100"
-              >
+        <div className="ml-8 mt-3 flex flex-wrap items-start gap-3">
+          {images.map((img) => (
+            <div key={img.id} className={cx(TILE, 'group relative overflow-hidden rounded-xl border border-line bg-subtle')}>
+              <img src={img.url} alt="" loading="lazy" onClick={() => onOpenImage(img.url)} className="aspect-video w-full cursor-zoom-in object-cover" />
+              <button type="button" onClick={() => onRemoveImage(img.id)} title="Remove image" className={TILE_REMOVE}>
                 <X className="h-3 w-3" />
               </button>
             </div>
-          )
-        })}
-      </div>
-      )}
-
-      {/* Each video's Videos Hub category (required) — one compact picker per video, in order. */}
-      {line.videos.length > 0 && (
-        <div className="ml-8 mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
-          {line.videos.map((v, i) => (
-            <span key={v.id} className="inline-flex min-w-0 items-center gap-2">
-              <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide text-muted">
-                {line.videos.length > 1 ? `Video ${i + 1}` : 'VideoView category'}
-              </span>
-              <VideoCategoryPicker
-                value={v.categories ?? []}
-                onChange={(c) => setVideoCats(v.id, c)}
-                invalid={showProblems}
-                label={line.videos.length > 1 ? `Video ${i + 1} categories` : 'Video categories'}
-              />
-            </span>
           ))}
+          {Array.from({ length: uploading }).map((_, i) => (
+            <div key={`up-${i}`} className={cx(TILE, 'flex aspect-video items-center justify-center rounded-xl border border-line bg-subtle')}>
+              <Loader2 className="h-4 w-4 animate-spin text-muted" />
+            </div>
+          ))}
+          {line.videos.map((v, i) => {
+            const thumb = videoThumb(v)
+            return (
+              <div key={v.id} className={TILE}>
+                <div className="group relative aspect-video overflow-hidden rounded-xl border border-line bg-black/80">
+                  <a href={v.url} target="_blank" rel="noopener noreferrer" title={v.title ?? v.url} className="block h-full w-full">
+                    {thumb && <img src={thumb} alt="" loading="lazy" className="h-full w-full object-cover" />}
+                    <span className="absolute inset-0 flex items-center justify-center">
+                      <span className="rounded-full bg-black/60 p-1.5 text-white">
+                        <Play className="h-3 w-3 fill-current" />
+                      </span>
+                    </span>
+                  </a>
+                  <button type="button" onClick={() => removeVideo(v)} title="Remove video" className={TILE_REMOVE}>
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+                <div className="mt-1.5">
+                  <VideoCategoryPicker
+                    block
+                    value={v.categories ?? []}
+                    onChange={(c) => setVideoCats(v.id, c)}
+                    invalid={showProblems}
+                    label={line.videos.length > 1 ? `Video ${i + 1} categories` : 'Video categories'}
+                  />
+                </div>
+              </div>
+            )
+          })}
         </div>
       )}
 

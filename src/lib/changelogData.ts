@@ -26,6 +26,24 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.19.0',
+    date: '2026-12-04',
+    notes: [
+      {
+        kind: 'new',
+        text: 'Link previews: shared links to the dashboard and to GCMC VideoView now show their own title, description and picture (in Teams, Slack, email…).',
+      },
+      {
+        kind: 'improved',
+        text: 'VideoView Settings: All videos is the first tab and opens by default; every video there can be edited — ones on tasks open their task’s assets.',
+      },
+      {
+        kind: 'improved',
+        text: 'Task assets: an asset line’s images and videos show as tidy, equal tiles, with each video’s VideoView category right under it.',
+      },
+    ],
+  },
+  {
     version: '0.18.1',
     date: '2026-12-04',
     notes: [

@@ -162,6 +162,12 @@ export function VideosHubPage() {
   }, [inSettings, canEdit, navigate])
   // A task's details, opened from a card's "Open task" (read-only, over the page).
   const [taskId, setTaskId] = useState<string | null>(null)
+  // How it opens: its details, or (from VideoView Settings' edit button) straight on its Assets.
+  const [taskStartOn, setTaskStartOn] = useState<'details' | 'assets'>('details')
+  const openTaskOn = (id: string, on: 'details' | 'assets' = 'details') => {
+    setTaskStartOn(on)
+    setTaskId(id)
+  }
   const [brandVariant] = useState(previewBrandVariant)
   const { theme, toggle: toggleTheme } = useTheme()
   const [query, setQuery] = useState('')
@@ -344,7 +350,7 @@ export function VideosHubPage() {
   }, [gridMode, open])
 
   return (
-    <OpenTaskContext.Provider value={setTaskId}>
+    <OpenTaskContext.Provider value={openTaskOn}>
     <div className="hub flex h-screen gap-4 overflow-hidden bg-surface p-3 text-ink sm:gap-5 sm:p-5">
       {/* ── Sidebar card: brand · Home · categories · recently watched ── */}
       {/* Floating: no panel behind it — items sit on the page, the active one a red pill. */}
@@ -555,7 +561,7 @@ export function VideosHubPage() {
       {/* ── Content ── */}
       <main className="hub-scroll min-w-0 flex-1 overflow-y-auto rounded-3xl">
         {inSettings && canEdit ? (
-          <HubSettings videos={videos} onOpenVideo={openVideo} onOpenTask={setTaskId} />
+          <HubSettings videos={videos} onOpenVideo={openVideo} onOpenTask={openTaskOn} />
         ) : (
         <div className="mx-auto max-w-[104rem] pb-24 md:pb-10">
           {/* Top bar: brand (small screens) · search. (Theme sits in the sidebar / phone dock.)
@@ -846,7 +852,7 @@ export function VideosHubPage() {
       </nav>
 
       {open && <VideoDetail video={open} all={videos} onSwitch={openVideo} onClose={() => setOpen(null)} />}
-      <HubTaskModal taskId={taskId} onClose={() => setTaskId(null)} />
+      <HubTaskModal taskId={taskId} startOn={taskStartOn} onClose={() => setTaskId(null)} />
     </div>
     </OpenTaskContext.Provider>
   )
