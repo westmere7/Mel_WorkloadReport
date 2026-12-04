@@ -972,7 +972,7 @@ function VideosHubSection() {
   return (
     <CollapsibleSection
       title="VideoView"
-      subtitle="How GCMC VideoView names its videos, how it opens, and the categories it files them under."
+      subtitle="How GCMC VideoView names its videos, how it opens, the specs a video can list and the categories it files them under."
       storageKey="mwr.settings.videosHubOpen"
       initialOpenHash="#videos-hub"
       icon={Clapperboard}

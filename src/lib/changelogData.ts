@@ -26,6 +26,20 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.22.0',
+    date: '2026-12-04',
+    notes: [
+      {
+        kind: 'new',
+        text: 'Video specs: a video can list the other sizes and lengths kept in its FA folder (not uploaded). Pick them when adding or editing a video; VideoView shows them in its list (Specs) and in each video’s details.',
+      },
+      {
+        kind: 'new',
+        text: 'Settings → VideoView: “Available specs” — the size and length presets videos pick from (16:9, 9:16, 1:1, 4:5 · 6s, 15s, 30s, 60s, Full length to start).',
+      },
+    ],
+  },
+  {
     version: '0.21.0',
     date: '2026-12-04',
     notes: [

@@ -1,6 +1,8 @@
 import { useStore } from '../data/store'
 import { cx } from '../lib/format'
 import { VideoCategoriesEditor } from './VideoCategoriesEditor'
+import { SpecPresetsEditor } from './VideoSpecs'
+import { DEFAULT_SETTINGS } from '../constants'
 import type { VideoHubPrefs } from '../types'
 
 /**
@@ -10,7 +12,7 @@ import type { VideoHubPrefs } from '../types'
  */
 export function VideoViewPrefs() {
   const { settings, saveSettings } = useStore()
-  const prefs: VideoHubPrefs = settings.videoHub ?? { titleSource: 'youtube', defaultTheme: 'dark' }
+  const prefs: VideoHubPrefs = settings.videoHub ?? DEFAULT_SETTINGS.videoHub
   const set = (patch: Partial<VideoHubPrefs>) => void saveSettings({ ...settings, videoHub: { ...prefs, ...patch } })
 
   return (
@@ -38,6 +40,13 @@ export function VideoViewPrefs() {
           onChange={(v) => v !== prefs.defaultTheme && set({ defaultTheme: v })}
         />
       </Row>
+      <div>
+        <h4 className="text-sm font-bold text-ink">Available specs</h4>
+        <p className="mb-3 text-xs text-muted">
+          The other sizes and lengths a video can say it comes in (they sit in its FA folder, not uploaded). Each video picks from these when it’s added.
+        </p>
+        <SpecPresetsEditor value={prefs.specs} onChange={(specs) => set({ specs })} />
+      </div>
       <div>
         <h4 className="text-sm font-bold text-ink">Categories</h4>
         <p className="mb-3 text-xs text-muted">

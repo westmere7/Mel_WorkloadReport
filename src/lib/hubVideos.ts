@@ -35,6 +35,9 @@ export interface HubVideo {
   people: string[]
   /** Final-artwork link (SharePoint…) — '' when none yet. */
   faUrl: string
+  /** Other versions in the FA folder: sizes ("9:16") and lengths ("15s"). */
+  sizes: string[]
+  lengths: string[]
   /** Demo content (not from a task). */
   demo?: boolean
   /** Added straight to the hub (settings.hubVideos) — its id there. */
@@ -96,6 +99,8 @@ export function videosFromTasks(
             date: v.addedAt ?? t.endDate ?? t.startDate ?? t.updatedAt.slice(0, 10),
             people: t.people,
             faUrl: line.faUrl,
+            sizes: v.sizes ?? [],
+            lengths: v.lengths ?? [],
           })
         }
   }
@@ -120,6 +125,8 @@ export function videosFromHub(list: StandaloneVideo[], cats: VideoCategory[]): H
       date: v.addedAt,
       people: [],
       faUrl: v.faUrl,
+      sizes: v.sizes ?? [],
+      lengths: v.lengths ?? [],
       standaloneId: v.id,
     }
   })

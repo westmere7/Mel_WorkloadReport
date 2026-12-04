@@ -10,6 +10,7 @@ import { MIcon } from '../ui/MIcon'
 import { FaLinkInput } from '../FaLinkInput'
 import { VideoCategoryPicker } from '../VideoCategoryChips'
 import { VideoViewPrefs } from '../VideoViewPrefs'
+import { VideoSpecsPicker, specsText, type Specs } from '../VideoSpecs'
 import { RemoveVideoDialog } from './RemoveVideoDialog'
 import { ClearButton } from '../ui/ClearButton'
 import type { HubVideo } from '../../lib/hubVideos'
@@ -182,6 +183,7 @@ export function HubSettings({
                       <span>Added here{own?.addedBy ? ` · ${own.addedBy}` : ''}</span>
                     )}
                   </p>
+                  {specsText(v) && <p className="mt-1 text-[11px] text-muted">Also: {specsText(v)}</p>}
                   <div className="mt-2 flex flex-wrap items-center gap-1">
                     {v.categories.map((c) => (
                       <span key={c} className="inline-flex items-center gap-1 rounded-full bg-subtle py-0.5 pl-1.5 pr-2 text-[11px] font-medium text-muted">
@@ -211,11 +213,12 @@ export function HubSettings({
         </ul>
 
         <div className="hidden overflow-x-auto md:block">
-          <table className="w-full min-w-[1040px] text-left text-sm">
+          <table className="w-full min-w-[1160px] text-left text-sm">
             <thead>
               <tr className="whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.12em] text-faint">
                 <th className="py-3.5 pl-6 pr-4 font-bold sm:pl-8">Video</th>
                 <th className="px-4 py-3.5 font-bold">Categories</th>
+                <th className="px-4 py-3.5 font-bold" title="Other sizes and lengths in the FA folder (not uploaded)">Specs</th>
                 <th className="px-4 py-3.5 font-bold">Source</th>
                 <th className="px-4 py-3.5 font-bold">Final artwork</th>
                 <th className="px-4 py-3.5 font-bold">Uploaded</th>
@@ -242,6 +245,17 @@ export function HubSettings({
                           </span>
                         ))}
                       </div>
+                    </td>
+                    {/* Specs: the other sizes / lengths in the FA folder. */}
+                    <td className="px-4 py-4 text-xs text-muted">
+                      {v.sizes.length || v.lengths.length ? (
+                        <div className="max-w-[12rem] space-y-0.5">
+                          {v.sizes.length > 0 && <p className="text-ink">{v.sizes.join(' · ')}</p>}
+                          {v.lengths.length > 0 && <p>{v.lengths.join(' · ')}</p>}
+                        </div>
+                      ) : (
+                        <span className="text-faint">—</span>
+                      )}
                     </td>
                     <td className="px-4 py-4">
                       {v.taskId ? (
@@ -279,7 +293,7 @@ export function HubSettings({
               })}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-7 py-12 text-center text-sm text-muted">
+                  <td colSpan={7} className="px-7 py-12 text-center text-sm text-muted">
                     {videos.length ? 'Nothing matches.' : 'No videos yet — use Add external videos, or put a YouTube link on a task’s asset line.'}
                   </td>
                 </tr>
@@ -313,6 +327,7 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
   const [title, setTitle] = useState(initial?.title ?? '')
   const [titleTouched, setTitleTouched] = useState(!!initial)
   const [cats, setCats] = useState<string[]>(initial?.categories ?? [])
+  const [specs, setSpecs] = useState<Specs>({ sizes: initial?.sizes ?? [], lengths: initial?.lengths ?? [] })
   const [fa, setFa] = useState(initial?.faUrl ?? '')
   const [date, setDate] = useState(initial?.addedAt ?? today())
   const [description, setDescription] = useState(initial?.description ?? '')
@@ -376,6 +391,8 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
       addedAt: date || today(),
       faUrl: faCheck?.ok ? faCheck.url : '',
       ...(description.trim() ? { description: description.trim() } : {}),
+      ...(specs.sizes.length ? { sizes: specs.sizes } : {}),
+      ...(specs.lengths.length ? { lengths: specs.lengths } : {}),
       ...(initial?.addedBy ? { addedBy: initial.addedBy } : user ? { addedBy: user } : {}),
     }
     try {
@@ -467,6 +484,13 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
           Category <span className="text-rmit-red">*</span>
         </span>
         <VideoCategoryPicker value={cats} onChange={setCats} invalid={tried} label="Video categories" />
+      </div>
+
+      <div>
+        <span className={label}>
+          Other versions <span className="font-normal text-faint">optional — sizes / lengths in the FA folder</span>
+        </span>
+        <VideoSpecsPicker value={specs} onChange={setSpecs} />
       </div>
 
       <label className="block">

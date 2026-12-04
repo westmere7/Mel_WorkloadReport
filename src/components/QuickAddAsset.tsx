@@ -5,6 +5,7 @@ import { useStore } from '../data/store'
 import { autoAssetName, checkAssetUrl, makeVideo, normalizeLinks, parseVideoUrl, verifyVideo, videoThumb } from '../lib/links'
 import { FaLinkInput } from './FaLinkInput'
 import { VideoCategoryPicker } from './VideoCategoryChips'
+import { VideoSpecsPicker, type Specs } from './VideoSpecs'
 import { ClearButton } from './ui/ClearButton'
 import { cx, toMessage } from '../lib/format'
 import type { AssetLine, Task } from '../types'
@@ -37,6 +38,7 @@ export function QuickAddAssetModal({
   const videoRef = useRef<HTMLInputElement>(null)
   // Videos Hub categories — required (one or more) once a video is given.
   const [cats, setCats] = useState<string[]>([])
+  const [specs, setSpecs] = useState<Specs>({ sizes: [], lengths: [] })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -79,7 +81,7 @@ export function QuickAddAssetModal({
     setError(null)
     try {
       const line: AssetLine = { id: crypto.randomUUID(), name: nameTrim, faUrl: faCheck?.ok ? faCheck.url : '', imageIds: [], videos: [] }
-      if (vParse?.ok && vState?.state === 'ok') line.videos = [makeVideo(vParse, { title: vState.title, thumb: vState.thumb, categories: cats })]
+      if (vParse?.ok && vState?.state === 'ok') line.videos = [makeVideo(vParse, { title: vState.title, thumb: vState.thumb, categories: cats, ...specs })]
       // Built from the task's CURRENT stored values, so nothing else on it changes.
       const { id, createdAt: _c, updatedAt: _u, createdBy: _b, ...input } = live
       await updateTask(id, { ...input, links: { lines: [...lines, line] } })
@@ -184,8 +186,9 @@ export function QuickAddAssetModal({
               Category<span className="text-rmit-red">*</span>
               <span className="font-normal text-faint">one or more — files the video in VideoView</span>
             </span>
-            <div>
+            <div className="flex flex-wrap items-center gap-2">
               <VideoCategoryPicker value={cats} onChange={setCats} label="Video categories" />
+              <VideoSpecsPicker value={specs} onChange={setSpecs} />
             </div>
           </div>
         )}

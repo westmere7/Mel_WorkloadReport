@@ -504,17 +504,39 @@ export function normalizeHubVideos(raw: unknown): StandaloneVideo[] {
       faUrl: typeof r.faUrl === 'string' ? r.faUrl : '',
       ...(typeof r.description === 'string' && r.description ? { description: r.description } : {}),
       ...(typeof r.addedBy === 'string' && r.addedBy ? { addedBy: r.addedBy } : {}),
+      ...(cleanList(r.sizes).length ? { sizes: cleanList(r.sizes) } : {}),
+      ...(cleanList(r.lengths).length ? { lengths: cleanList(r.lengths) } : {}),
     })
   }
   return out
 }
 
 /** Coerce a stored `video_hub` value (anything unknown → the defaults: YouTube titles). */
+/** The spec presets VideoView starts with (Settings → VideoView → Available specs). */
+export const DEFAULT_VIDEO_SPECS = {
+  sizes: ['16:9', '9:16', '1:1', '4:5'],
+  lengths: ['6s', '15s', '30s', '60s', 'Full length'],
+}
+
+/** Unique, trimmed, non-empty strings (order kept). */
+export const cleanList = (raw: unknown): string[] => {
+  if (!Array.isArray(raw)) return []
+  const out: string[] = []
+  for (const x of raw) if (typeof x === 'string' && x.trim() && !out.some((o) => o.toLowerCase() === x.trim().toLowerCase())) out.push(x.trim())
+  return out
+}
+
 export function normalizeVideoHubPrefs(raw: unknown): VideoHubPrefs {
   const r = (raw ?? {}) as Partial<VideoHubPrefs>
+  const specs = (r.specs ?? {}) as Partial<VideoHubPrefs['specs']>
   return {
     titleSource: r.titleSource === 'asset' ? 'asset' : 'youtube',
     defaultTheme: r.defaultTheme === 'light' || r.defaultTheme === 'system' ? r.defaultTheme : 'dark',
+    // Never saved yet → the starting presets; an emptied list stays empty.
+    specs: {
+      sizes: Array.isArray(specs.sizes) ? cleanList(specs.sizes) : [...DEFAULT_VIDEO_SPECS.sizes],
+      lengths: Array.isArray(specs.lengths) ? cleanList(specs.lengths) : [...DEFAULT_VIDEO_SPECS.lengths],
+    },
   }
 }
 
@@ -556,7 +578,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   chartGroups: { asset: [], type: [] },
   customHolidays: [],
   videoCategories: DEFAULT_VIDEO_CATEGORIES.map((c) => ({ ...c })),
-  videoHub: { titleSource: 'youtube', defaultTheme: 'dark' },
+  videoHub: { titleSource: 'youtube', defaultTheme: 'dark', specs: { sizes: [...DEFAULT_VIDEO_SPECS.sizes], lengths: [...DEFAULT_VIDEO_SPECS.lengths] } },
   hubVideos: [],
 }
 

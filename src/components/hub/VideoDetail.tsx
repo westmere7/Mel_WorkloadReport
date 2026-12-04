@@ -124,6 +124,9 @@ export function VideoDetail({
             {video.campaign && <Fact label="Campaign">{video.campaign}</Fact>}
             {video.squad && <Fact label="Squad">{video.squad}</Fact>}
             {video.people.length > 0 && <Fact label="Made by">{video.people.join(', ')}</Fact>}
+            {/* Other versions in the FA folder (not uploaded here). */}
+            {video.sizes.length > 0 && <Fact label="Other sizes">{video.sizes.join(' · ')}</Fact>}
+            {video.lengths.length > 0 && <Fact label="Other lengths">{video.lengths.join(' · ')}</Fact>}
             <Fact label="YouTube">
               <a
                 href={`https://www.youtube.com/watch?v=${video.videoId}`}

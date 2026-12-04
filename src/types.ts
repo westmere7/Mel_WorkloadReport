@@ -120,6 +120,10 @@ export interface ShowcaseVideo {
   addedAt?: string
   /** Optional short description shown in the Videos Hub. */
   description?: string
+  /** Other versions in the FA folder (not uploaded): sizes like "9:16", lengths like "15s"
+   *  — picked from the presets in Settings → VideoView. */
+  sizes?: string[]
+  lengths?: string[]
 }
 
 /**
@@ -141,6 +145,9 @@ export interface StandaloneVideo {
   description?: string
   /** Who added it (the signed-in username). */
   addedBy?: string
+  /** Other versions in the FA folder (see ShowcaseVideo.sizes / lengths). */
+  sizes?: string[]
+  lengths?: string[]
 }
 
 /** Videos Hub display preferences (Settings → Videos Hub). */
@@ -149,6 +156,8 @@ export interface VideoHubPrefs {
   titleSource: 'youtube' | 'asset'
   /** Theme VideoView opens in for visitors who haven't picked one (their own choice wins). */
   defaultTheme: 'dark' | 'light' | 'system'
+  /** Spec presets: the sizes and lengths a video can say it also comes in (FA folder). */
+  specs: { sizes: string[]; lengths: string[] }
 }
 
 /** A Videos Hub category: a stable id, a name and a Material Symbols icon name (e.g. "school"). */

@@ -124,7 +124,7 @@ export function cleanLines(lines: AssetLine[]): AssetLine[] {
 
 /** Stable text form of the lines, for "has anything changed" checks. */
 export const linesSignature = (lines: AssetLine[]) =>
-  lines.map((l) => [l.id, l.name.trim(), l.faUrl.trim(), l.imageIds.join(','), l.videos.map((v) => `${v.provider}:${v.videoId}:${(v.categories ?? []).join('+')}`).join(',')].join('|'))
+  lines.map((l) => [l.id, l.name.trim(), l.faUrl.trim(), l.imageIds.join(','), l.videos.map((v) => `${v.provider}:${v.videoId}:${(v.categories ?? []).join('+')}:${(v.sizes ?? []).join('+')}:${(v.lengths ?? []).join('+')}`).join(',')].join('|'))
 
 // ── Asset links ─────────────────────────────────────────────────────────────
 
@@ -283,7 +283,7 @@ export async function verifyVideo(p: { provider: 'youtube' | 'vimeo'; videoId: s
 
 export function makeVideo(
   p: { provider: 'youtube' | 'vimeo'; videoId: string; url: string },
-  extra: { title?: string; thumb?: string; categories?: string[] } = {},
+  extra: { title?: string; thumb?: string; categories?: string[]; sizes?: string[]; lengths?: string[] } = {},
 ): ShowcaseVideo {
   return {
     id: newId(),
@@ -293,6 +293,8 @@ export function makeVideo(
     ...(extra.title ? { title: extra.title } : {}),
     ...(extra.thumb ? { thumb: extra.thumb } : {}),
     categories: [...(extra.categories ?? [])],
+    ...(extra.sizes?.length ? { sizes: [...extra.sizes] } : {}),
+    ...(extra.lengths?.length ? { lengths: [...extra.lengths] } : {}),
     addedAt: localToday(),
   }
 }

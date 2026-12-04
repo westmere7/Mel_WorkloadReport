@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, ChevronsUpDown, ExternalLink, ImagePlus, Loader2, Play, Plus, Trash2, Video, X } from 'lucide-react'
 import type { AssetLine, ShowcaseVideo, TaskImage } from '../types'
 import { VideoCategoryPicker } from './VideoCategoryChips'
+import { VideoSpecsPicker, type Specs } from './VideoSpecs'
 import { ClearButton } from './ui/ClearButton'
 import { MAX_LINES, MAX_VIDEOS_PER_LINE, autoAssetName, checkAssetUrl, duplicateNames, lineIsEmpty, lineProblems, linkHost, makeVideo, newLine, parseVideoUrl, verifyVideo, videoThumb } from '../lib/links'
 import { ACCEPTED_IMAGE_TYPES } from '../lib/image'
@@ -326,6 +327,7 @@ function LineCard({
   // Videos Hub categories for the video being added (required, one or more).
   const [vCats, setVCats] = useState<string[]>([])
   const [vCatsMissing, setVCatsMissing] = useState(false)
+  const [vSpecs, setVSpecs] = useState<Specs>({ sizes: [], lengths: [] })
 
   const lineId = line.id
   useEffect(() => setPending(lineId, vUrl.trim().length > 0 || checking), [lineId, vUrl, checking, setPending])
@@ -349,9 +351,10 @@ function LineCard({
     const res = await verifyVideo(p)
     setChecking(false)
     if (!res.ok) return setVErr(res.reason)
-    update({ videos: [...line.videos, makeVideo(p, { title: res.title, thumb: res.thumb, categories: vCats })] })
+    update({ videos: [...line.videos, makeVideo(p, { title: res.title, thumb: res.thumb, categories: vCats, ...vSpecs })] })
     setVUrl('')
     setVCats([])
+    setVSpecs({ sizes: [], lengths: [] })
     setVCatsMissing(false)
     setVideoOpen(false)
   }
@@ -502,13 +505,19 @@ function LineCard({
                     <X className="h-3 w-3" />
                   </button>
                 </div>
-                <div className="mt-1.5">
+                <div className="mt-1.5 space-y-1">
                   <VideoCategoryPicker
                     block
                     value={v.categories ?? []}
                     onChange={(c) => setVideoCats(v.id, c)}
                     invalid={showProblems}
                     label={line.videos.length > 1 ? `Video ${i + 1} categories` : 'Video categories'}
+                  />
+                  <VideoSpecsPicker
+                    block
+                    value={{ sizes: v.sizes ?? [], lengths: v.lengths ?? [] }}
+                    onChange={(sp) => update({ videos: line.videos.map((x) => (x.id === v.id ? { ...x, sizes: sp.sizes, lengths: sp.lengths } : x)) })}
+                    label={line.videos.length > 1 ? `Video ${i + 1} other versions` : 'Other versions'}
                   />
                 </div>
               </div>
@@ -559,6 +568,7 @@ function LineCard({
               invalid={vCatsMissing}
               label="New video categories"
             />
+            <VideoSpecsPicker value={vSpecs} onChange={setVSpecs} label="New video other versions" />
             <button type="button" onClick={() => void addVideo()} disabled={!parsed?.ok || checking} className="btn-primary shrink-0 py-1.5 text-sm disabled:opacity-40">
               {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               {checking ? 'Checking…' : 'Check & add'}

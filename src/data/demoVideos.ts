@@ -95,6 +95,8 @@ export const DEMO_VIDEOS: HubVideo[] = SEEDS.map(([videoId, title, category, cam
   squad,
   date,
   faUrl,
+  sizes: [],
+  lengths: [],
   people,
   description: description || undefined,
   taskName: title.split(' — ')[0],
