@@ -25,6 +25,37 @@ function noCaptions(p: YTPlayer) {
   }
 }
 
+// ── Random start (the hub's cover) ──────────────────────────────────────────
+// YouTube only says how long a video is once it's playing, so lengths are remembered per
+// browser: the next time, the random start goes straight into the player (no seek).
+const DUR_KEY = 'mwr.yt.durations'
+function cachedDuration(id: string): number {
+  try {
+    const d = (JSON.parse(localStorage.getItem(DUR_KEY) || '{}') as Record<string, number>)[id]
+    return typeof d === 'number' && d > 0 ? d : 0
+  } catch {
+    return 0
+  }
+}
+function rememberDuration(id: string, seconds: number) {
+  try {
+    const all = JSON.parse(localStorage.getItem(DUR_KEY) || '{}') as Record<string, number>
+    all[id] = Math.round(seconds)
+    const keys = Object.keys(all)
+    if (keys.length > 400) for (const k of keys.slice(0, keys.length - 400)) delete all[k]
+    localStorage.setItem(DUR_KEY, JSON.stringify(all))
+  } catch {
+    /* storage full / off — just seek each time */
+  }
+}
+/** A random point: past the intro (8% in, never before `base`), and at least `tail` seconds
+ *  before the end. Too short for that → `base`. */
+function pickStart(duration: number, tail: number, base: number) {
+  const lo = Math.max(base, duration * 0.08)
+  const hi = duration - tail
+  return hi - lo < 5 ? base : Math.floor(lo + Math.random() * (hi - lo))
+}
+
 export function YtPlayer({
   videoId,
   muted = true,
@@ -38,7 +69,12 @@ export function YtPlayer({
   onState,
   onShown,
   className,
+  randomStart,
 }: {
+  /** Start at a random point instead of `start`, leaving at least this many seconds before the
+   *  end (the cover: its rotation time plus a margin). The jump happens before the video is
+   *  shown; a video that reaches its end loops from the same point. */
+  randomStart?: number
   videoId: string
   muted?: boolean
   loop?: boolean
@@ -75,8 +111,10 @@ export function YtPlayer({
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [posterSrc, setPosterSrc] = useState(ytPoster(videoId, bigPoster))
   // Latest callbacks/props without re-creating the player.
-  const live = useRef({ onPlayer, onState, onShown, loop, start, muted, reveal })
-  live.current = { onPlayer, onState, onShown, loop, start, muted, reveal }
+  const live = useRef({ onPlayer, onState, onShown, loop, start, muted, reveal, randomStart })
+  live.current = { onPlayer, onState, onShown, loop, start, muted, reveal, randomStart }
+  // The random start picked for this video (kept across loops; picked afresh for a new video).
+  const chosen = useRef<{ id: string; at: number } | null>(null)
   // Bumped when a looping video ends: a FRESH player loops it (a resumed one would redraw YouTube's interface).
   const [cycle, setCycle] = useState(0)
 
@@ -105,6 +143,29 @@ export function YtPlayer({
     // The API replaces the element it's given — hand it a throwaway child, never a node React owns.
     const mount = document.createElement('div')
     host.appendChild(mount)
+    // Random start: known length → straight in; unknown → start at `start`, then (still hidden)
+    // read the length on the first PLAYING and jump.
+    const tail = live.current.randomStart
+    let startAt = live.current.start
+    let needPick = false
+    let seekingTo = -1
+    let seekPoll = 0
+    if (tail !== undefined) {
+      if (chosen.current?.id !== videoId) {
+        const d = cachedDuration(videoId)
+        chosen.current = d ? { id: videoId, at: pickStart(d, tail, live.current.start) } : null
+        needPick = !d
+      }
+      if (chosen.current) startAt = chosen.current.at
+    }
+    const reveal = () => {
+      window.clearTimeout(fadeTimer)
+      fadeTimer = window.setTimeout(() => {
+        if (cancelled) return
+        setShown(true)
+        live.current.onShown?.()
+      }, live.current.reveal)
+    }
     loadYouTubeApi()
       .then((YT) => {
         if (cancelled) return
@@ -113,7 +174,7 @@ export function YtPlayer({
           host: 'https://www.youtube-nocookie.com',
           width: '100%',
           height: '100%',
-          playerVars: bareVars(videoId, { muted: live.current.muted, loop: live.current.loop, start: live.current.start }),
+          playerVars: bareVars(videoId, { muted: live.current.muted, loop: live.current.loop, start: startAt }),
           events: {
             onReady: (e) => {
               if (cancelled) return
@@ -132,12 +193,45 @@ export function YtPlayer({
               live.current.onState?.(e.data)
               if (e.data === YT_STATE.PLAYING) {
                 noCaptions(e.target)
-                window.clearTimeout(fadeTimer)
-                fadeTimer = window.setTimeout(() => {
-                  if (cancelled) return
-                  setShown(true)
-                  live.current.onShown?.()
-                }, live.current.reveal)
+                // First play with an unknown length: learn it, pick, and jump — before showing.
+                if (needPick) {
+                  needPick = false
+                  const d = e.target.getDuration()
+                  if (d > 0 && tail !== undefined) {
+                    rememberDuration(videoId, d)
+                    const at = pickStart(d, tail, live.current.start)
+                    chosen.current = { id: videoId, at }
+                    if (at > startAt + 2) {
+                      // Jump, then reveal once the clock has actually got there (YouTube can
+                      // report PLAYING before it has) — or after 4 s whatever happens.
+                      seekingTo = at
+                      const p = e.target
+                      const t0 = Date.now()
+                      p.seekTo(at, true)
+                      window.clearInterval(seekPoll)
+                      seekPoll = window.setInterval(() => {
+                        if (cancelled) return window.clearInterval(seekPoll)
+                        let now = 0
+                        let state = -1
+                        try {
+                          now = p.getCurrentTime()
+                          state = p.getPlayerState()
+                        } catch {
+                          /* not ready */
+                        }
+                        if ((now >= at - 1 && state === YT_STATE.PLAYING) || Date.now() - t0 > 4000) {
+                          window.clearInterval(seekPoll)
+                          seekingTo = -1
+                          reveal()
+                        }
+                      }, 150)
+                      return
+                    }
+                  }
+                }
+                // On the way to the random point: the poll above reveals it.
+                if (seekingTo >= 0) return
+                reveal()
               }
               // Loop from `start` with a fresh player — never rest on YouTube's end screen.
               if (e.data === YT_STATE.ENDED && live.current.loop) {
@@ -155,6 +249,7 @@ export function YtPlayer({
     return () => {
       cancelled = true
       window.clearTimeout(fadeTimer)
+      window.clearInterval(seekPoll)
       live.current.onPlayer?.(null)
       try {
         playerRef.current?.destroy()

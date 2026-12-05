@@ -926,7 +926,18 @@ export function VideosHubPage() {
                     {open || TOUCH ? (
                       <img key={v.key} src={ytPoster(v.videoId, true)} alt="" onLoad={markReady} className="absolute inset-0 h-full w-full object-cover" />
                     ) : (
-                      <YtPlayer key={v.key} videoId={v.videoId} start={PREVIEW_START} muted={i === cur ? coverMuted : true} bigPoster base={HUGE} crop={1.2} onShown={markReady} />
+                      <YtPlayer
+                        key={v.key}
+                        videoId={v.videoId}
+                        start={PREVIEW_START}
+                        // A random point each time it comes round, ending well clear of the outro.
+                        randomStart={(rotateEvery || 20) + COVER_TAIL_S}
+                        muted={i === cur ? coverMuted : true}
+                        bigPoster
+                        base={HUGE}
+                        crop={1.2}
+                        onShown={markReady}
+                      />
                     )}
                   </div>
                 )
@@ -1525,6 +1536,8 @@ const withLayer = (ls: [CoverLayer, CoverLayer], i: 0 | 1, v: CoverLayer): [Cove
 /** The cover crossfade, and how early the next cover starts loading (hidden). */
 const COVER_FADE_MS = 1200
 const COVER_PRELOAD_MS = 6000
+/** A cover's random start leaves its rotation time plus this many seconds before the video's end. */
+const COVER_TAIL_S = 12
 
 /** How long the pointer rests on a card before its peek opens (a brush past never does). */
 const PEEK_DELAY = 700

@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.26.1',
+    date: '2026-12-05',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'VideoView: Home’s cover videos start at a random point each time (past the intro, well before the end) instead of always from the beginning.',
+      },
+    ],
+  },
+  {
     version: '0.26.0',
     date: '2026-12-05',
     notes: [
