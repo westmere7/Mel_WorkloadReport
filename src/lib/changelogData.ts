@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.26.0',
+    date: '2026-12-05',
+    notes: [
+      {
+        kind: 'new',
+        text: 'VideoView settings → All videos: a Cover tick on each video picks which ones Home’s cover can show. All are ticked by default (new ones too); at least 3 stay ticked, and with 3 or fewer videos every one is a cover.',
+      },
+    ],
+  },
+  {
     version: '0.25.1',
     date: '2026-12-04',
     notes: [

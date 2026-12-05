@@ -548,6 +548,7 @@ export function normalizeVideoHubPrefs(raw: unknown): VideoHubPrefs {
           ? 0
           : Math.round(Math.min(MAX_COVER_ROTATE, Math.max(MIN_COVER_ROTATE, r.coverRotate)))
         : DEFAULT_COVER_ROTATE,
+    coverExcluded: Array.isArray(r.coverExcluded) ? [...new Set(r.coverExcluded.filter((k): k is string => typeof k === 'string' && !!k))] : [],
     peekDelay: typeof r.peekDelay === 'number' && Number.isFinite(r.peekDelay) ? Math.round(Math.min(MAX_PEEK_DELAY, Math.max(0, r.peekDelay))) : DEFAULT_PEEK_DELAY,
     // Never saved yet → the starting presets; an emptied list stays empty.
     specs: {
@@ -595,7 +596,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   chartGroups: { asset: [], type: [] },
   customHolidays: [],
   videoCategories: DEFAULT_VIDEO_CATEGORIES.map((c) => ({ ...c })),
-  videoHub: { titleSource: 'youtube', defaultTheme: 'dark', hoverStyle: 'popup', peekDelay: DEFAULT_PEEK_DELAY, thumbSize: 'medium', coverRotate: DEFAULT_COVER_ROTATE, specs: { sizes: [...DEFAULT_VIDEO_SPECS.sizes], lengths: [...DEFAULT_VIDEO_SPECS.lengths] } },
+  videoHub: { titleSource: 'youtube', defaultTheme: 'dark', hoverStyle: 'popup', peekDelay: DEFAULT_PEEK_DELAY, thumbSize: 'medium', coverRotate: DEFAULT_COVER_ROTATE, coverExcluded: [], specs: { sizes: [...DEFAULT_VIDEO_SPECS.sizes], lengths: [...DEFAULT_VIDEO_SPECS.lengths] } },
   hubVideos: [],
 }
 

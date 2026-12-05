@@ -166,6 +166,9 @@ export interface VideoHubPrefs {
   thumbSize: 'small' | 'medium' | 'large'
   /** Home's featured cover moves on to the next one every this many seconds (0 = never). */
   coverRotate: number
+  /** Videos kept OFF the cover (their HubVideo keys). Stored as exclusions, so every video —
+   *  new ones included — can be a cover unless it's unticked in VideoView settings. */
+  coverExcluded: string[]
 }
 
 /** A Videos Hub category: a stable id, a name and a Material Symbols icon name (e.g. "school"). */

@@ -29,7 +29,7 @@ import {
 } from 'lucide-react'
 import { YtPlayer } from '../components/hub/YtPlayer'
 import { VideoDetail } from '../components/hub/VideoDetail'
-import { UNCATEGORISED, byDate, useHubVideos, type HubVideo } from '../lib/hubVideos'
+import { UNCATEGORISED, byDate, coverPool, useHubVideos, type HubVideo } from '../lib/hubVideos'
 import { useStore } from '../data/store'
 import type { VideoHubPrefs } from '../types'
 import { MIcon } from '../components/ui/MIcon'
@@ -265,22 +265,25 @@ export function VideosHubPage() {
     }
   }, [])
 
-  // Featured: a shuffled handful (fresh each visit), stepped through with ▲ / ▼.
+  const { settings, loading } = useStore()
+  // Featured: a shuffled handful (fresh each visit) of the videos allowed on the cover
+  // (VideoView settings → the Cover ticks), stepped through with ▲ / ▼.
   const [featuredKeys, setFeaturedKeys] = useState<string[]>([])
   const [featIdx, setFeatIdx] = useState(0)
+  const coverExcluded = settings.videoHub?.coverExcluded ?? []
+  const pool = useMemo(() => coverPool(videos, coverExcluded), [videos, coverExcluded])
   useEffect(() => {
-    if (!featuredKeys.length || featuredKeys.some((k) => !videos.some((v) => v.key === k))) {
-      setFeaturedKeys(shuffle(videos).slice(0, FEATURED_COUNT).map((v) => v.key))
+    if (!featuredKeys.length || featuredKeys.some((k) => !pool.some((v) => v.key === k))) {
+      setFeaturedKeys(shuffle(pool).slice(0, FEATURED_COUNT).map((v) => v.key))
       setFeatIdx(0)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [videos])
+  }, [pool])
   const featured = featuredKeys.map((k) => videos.find((v) => v.key === k)).filter((v): v is HubVideo => !!v)
   const cover = featured[featIdx] ?? null
   const step = (d: 1 | -1) => setFeatIdx((i) => (i + d + featured.length) % Math.max(1, featured.length))
 
   // Categories in Settings order (only those with videos); a video counts in each of its categories.
-  const { settings, loading } = useStore()
   const editingVideo = editingId ? (settings.hubVideos ?? []).find((v) => v.id === editingId) : undefined
   // A video that's gone (removed from its card or its own view) closes its view.
   useEffect(() => {

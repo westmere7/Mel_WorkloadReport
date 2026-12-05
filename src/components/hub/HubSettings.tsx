@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ExternalLink, Loader2, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import { Check, ExternalLink, Loader2, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import { useStore } from '../../data/store'
 import { useAuth } from '../../lib/auth'
 import { checkAssetUrl, linkHost, parseVideoUrl, verifyVideo } from '../../lib/links'
@@ -13,7 +13,8 @@ import { VideoViewPrefs } from '../VideoViewPrefs'
 import { VideoSpecsPicker, specsText, type Specs } from '../VideoSpecs'
 import { RemoveVideoDialog } from './RemoveVideoDialog'
 import { ClearButton } from '../ui/ClearButton'
-import type { HubVideo } from '../../lib/hubVideos'
+import { MIN_COVER_VIDEOS, isCoverVideo, type HubVideo } from '../../lib/hubVideos'
+import { DEFAULT_SETTINGS } from '../../constants'
 import type { StandaloneVideo } from '../../types'
 
 const today = () => {
@@ -36,7 +37,7 @@ export function HubSettings({
   /** Opens a task's details — or, with 'assets', straight on its Assets panel (to edit its videos). */
   onOpenTask: (taskId: string, on?: 'details' | 'assets') => void
 }) {
-  const { settings } = useStore()
+  const { settings, saveSettings } = useStore()
   const [editing, setEditing] = useState<StandaloneVideo | null>(null)
   const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState<HubVideo | null>(null)
@@ -70,6 +71,54 @@ export function HubSettings({
     )
   }, [videos, q, source])
   const counts = { all: videos.length, task: videos.filter((v) => !v.standaloneId).length, hub: videos.filter((v) => v.standaloneId).length }
+
+  // Which videos may be Home's cover: all by default (new ones too), at least MIN_COVER_VIDEOS.
+  const prefs = settings.videoHub ?? DEFAULT_SETTINGS.videoHub
+  const excluded = prefs.coverExcluded
+  const onCover = videos.filter((v) => isCoverVideo(v, videos, excluded)).length
+  const coverLocked = videos.length <= MIN_COVER_VIDEOS
+  const coverState = (v: HubVideo) => {
+    const on = isCoverVideo(v, videos, excluded)
+    const blocked = coverLocked || (on && onCover <= MIN_COVER_VIDEOS)
+    const why = coverLocked
+      ? `With ${MIN_COVER_VIDEOS} or fewer videos, every video is a cover`
+      : on && onCover <= MIN_COVER_VIDEOS
+        ? `At least ${MIN_COVER_VIDEOS} videos stay on the cover`
+        : on
+          ? 'Can be the cover on Home — untick to keep it off'
+          : 'Kept off the cover — tick to allow it'
+    return { on, blocked, why }
+  }
+  const toggleCover = (v: HubVideo) => {
+    const { on, blocked } = coverState(v)
+    if (blocked) return
+    const keys = new Set(videos.map((x) => x.key))
+    // Drop keys of videos that are gone while we're here.
+    const next = on ? [...excluded.filter((k) => keys.has(k)), v.key] : excluded.filter((k) => k !== v.key && keys.has(k))
+    void saveSettings({ ...settings, videoHub: { ...prefs, coverExcluded: next } })
+  }
+  const coverBox = (v: HubVideo, small = false) => {
+    const { on, blocked, why } = coverState(v)
+    return (
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={on}
+        aria-disabled={blocked}
+        aria-label={`${v.title} on the cover`}
+        title={why}
+        onClick={() => toggleCover(v)}
+        className={cx(
+          'flex shrink-0 items-center justify-center rounded-md border transition',
+          small ? 'h-[18px] w-[18px]' : 'h-5 w-5',
+          on ? 'border-rmit-red bg-rmit-red text-white' : 'border-line bg-card hover:border-faint',
+          blocked ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
+        )}
+      >
+        {on && <Check className={small ? 'h-3 w-3' : 'h-3.5 w-3.5'} strokeWidth={3} />}
+      </button>
+    )
+  }
 
   return (
     <div className="mx-auto max-w-[96rem] space-y-8 pb-28 pt-2 md:pb-10">
@@ -127,6 +176,11 @@ export function HubSettings({
           {/* (The tab names the list; here, just what the filters leave.) */}
           <p className="mr-auto text-sm text-muted">
             {rows.length === videos.length ? `${videos.length} video${videos.length === 1 ? '' : 's'}` : `Showing ${rows.length} of ${videos.length}`}
+            {videos.length > 0 && (
+              <span className="text-faint" title={`Home's cover picks from these — at least ${MIN_COVER_VIDEOS}`}>
+                {' '}· {onCover} on the cover
+              </span>
+            )}
           </p>
           <div role="radiogroup" aria-label="Source" className="inline-flex items-center gap-0.5">
             {(
@@ -185,6 +239,9 @@ export function HubSettings({
                   </p>
                   {specsText(v) && <p className="mt-1 text-[11px] text-muted">Also: {specsText(v)}</p>}
                   <div className="mt-2 flex flex-wrap items-center gap-1">
+                    <span className="mr-1 inline-flex items-center gap-1.5 text-[11px] font-medium text-muted">
+                      {coverBox(v, true)} Cover
+                    </span>
                     {v.categories.map((c) => (
                       <span key={c} className="inline-flex items-center gap-1 rounded-full bg-subtle py-0.5 pl-1.5 pr-2 text-[11px] font-medium text-muted">
                         <MIcon name={iconFor(c)} size={13} />
@@ -213,10 +270,13 @@ export function HubSettings({
         </ul>
 
         <div className="hidden overflow-x-auto md:block">
-          <table className="w-full min-w-[1160px] text-left text-sm">
+          <table className="w-full min-w-[1220px] text-left text-sm">
             <thead>
               <tr className="whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.12em] text-faint">
-                <th className="py-3.5 pl-6 pr-4 font-bold sm:pl-8">Video</th>
+                <th className="w-16 py-3.5 pl-6 pr-2 font-bold sm:pl-8" title={`Which videos Home's cover can show — at least ${MIN_COVER_VIDEOS}`}>
+                  Cover
+                </th>
+                <th className="py-3.5 pl-2 pr-4 font-bold">Video</th>
                 <th className="px-4 py-3.5 font-bold">Categories</th>
                 <th className="px-4 py-3.5 font-bold" title="Other sizes and lengths in the FA folder (not uploaded)">Specs</th>
                 <th className="px-4 py-3.5 font-bold">Source</th>
@@ -230,7 +290,8 @@ export function HubSettings({
                 const own = v.standaloneId ? hubVideos.find((h) => h.id === v.standaloneId) : undefined
                 return (
                   <tr key={v.key} className="align-middle transition hover:bg-subtle/60">
-                    <td className="py-4 pl-6 pr-4 sm:pl-8">
+                    <td className="py-4 pl-6 pr-2 sm:pl-8">{coverBox(v)}</td>
+                    <td className="py-4 pl-2 pr-4">
                       <button type="button" onClick={() => onOpenVideo(v)} title={`Watch ${v.title}`} className="group flex min-w-0 items-center gap-3 text-left">
                         <img src={ytPoster(v.videoId)} alt="" loading="lazy" className="h-12 w-[86px] shrink-0 rounded-lg object-cover" />
                         <span className="line-clamp-2 max-w-[30rem] font-semibold transition group-hover:text-rmit-red">{v.title}</span>
@@ -293,7 +354,7 @@ export function HubSettings({
               })}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-7 py-12 text-center text-sm text-muted">
+                  <td colSpan={8} className="px-7 py-12 text-center text-sm text-muted">
                     {videos.length ? 'Nothing matches.' : 'No videos yet — use Add external videos, or put a YouTube link on a task’s asset line.'}
                   </td>
                 </tr>

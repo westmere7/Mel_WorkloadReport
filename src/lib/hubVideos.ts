@@ -47,6 +47,24 @@ export interface HubVideo {
   entryId?: string
 }
 
+/** The cover always has at least this many to pick from (fewer videos → all of them). */
+export const MIN_COVER_VIDEOS = 3
+
+/** Can this video be a cover? Everything is, unless unticked — and with MIN_COVER_VIDEOS or
+ *  fewer videos, all of them are. */
+export function isCoverVideo(v: HubVideo, all: HubVideo[], excluded: string[]) {
+  return all.length <= MIN_COVER_VIDEOS || !excluded.includes(v.key)
+}
+
+/**
+ * The videos Home's cover picks from: the ticked ones — or all of them if fewer than
+ * MIN_COVER_VIDEOS are ticked (e.g. after ticked ones were deleted), so the cover never runs dry.
+ */
+export function coverPool(all: HubVideo[], excluded: string[]) {
+  const ticked = all.filter((v) => isCoverVideo(v, all, excluded))
+  return ticked.length >= Math.min(MIN_COVER_VIDEOS, all.length) ? ticked : all
+}
+
 /** Where videos saved before categories existed (or whose categories were all removed) go. */
 export const UNCATEGORISED = 'Uncategorised'
 
