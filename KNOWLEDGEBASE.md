@@ -1741,3 +1741,9 @@ falls back to `mwr.hub.defaultTheme` then dark; PublicationView to light).
 the /publications/settings page wraps it, and the dashboard's Settings has a PublicationView tab
 (`#publications`) with `<PublicationPrefs embedded />` (panels switch to bg-subtle blocks via a
 small context). The background pixel was tried and removed.
+
+**v0.29.2.** Reader: signed in, "Edit details" replaces "Open in new tab" (visitors keep it) —
+a task's publication opens `HubTaskModal` on `startOn="assets"`; a standalone one opens the
+exported `PublicationForm` in a Modal and saves `settings.publications`. Link preview:
+`public/og-publicationview.jpg` (1200×630, same template as VideoView's: navy #060726, lockup,
+headline, tilted covers) + og/twitter tags in `publications/index.html`.

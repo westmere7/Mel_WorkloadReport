@@ -243,7 +243,7 @@ function CategoriesEditor({ categories, onChange }: { categories: { id: string; 
 }
 
 /** Add / edit a publication added straight to PublicationView. */
-function PublicationForm({
+export function PublicationForm({
   initial,
   categories,
   onCancel,

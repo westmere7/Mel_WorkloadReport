@@ -26,6 +26,20 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.29.2',
+    date: '2026-12-07',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'PublicationView reader: signed in, “Edit details” (in place of “Open in new tab”) edits the publication where it lives — on its task’s Assets, or its own form for one added in PublicationView — like VideoView’s edit.',
+      },
+      {
+        kind: 'new',
+        text: 'Links to PublicationView now show their own preview picture (in Teams, Slack, email…), like VideoView’s and the dashboard’s.',
+      },
+    ],
+  },
+  {
     version: '0.29.1',
     date: '2026-12-07',
     notes: [

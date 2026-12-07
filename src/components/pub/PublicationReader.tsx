@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, Copy, Download, ExternalLink, FolderOpen, X } from 'lucide-react'
+import { Check, Copy, Download, ExternalLink, FolderOpen, Pencil, X } from 'lucide-react'
 import { HubLockup, previewBrandVariant } from '../hub/HubBrand'
 import { HubTaskModal } from '../hub/HubTaskModal'
-import { isModalOpen } from '../ui/Modal'
+import { Modal, isModalOpen } from '../ui/Modal'
+import { PublicationForm } from './PublicationSettings'
+import { useStore } from '../../data/store'
+import { useAuth } from '../../lib/auth'
+import { DEFAULT_PUBLICATION_VIEW } from '../../constants'
 import { cx, formatDate } from '../../lib/format'
 import { labelFromUrl, linkHost } from '../../lib/links'
 import { pubDownloadUrl, pubSize, pubUrl, type Publication } from '../../lib/publications'
@@ -19,7 +23,15 @@ const TOUCH = typeof window !== 'undefined' && !!window.matchMedia?.('(hover: no
 export function PublicationReader({ pub, initialVariant = 0, onClose }: { pub: Publication; initialVariant?: number; onClose: () => void }) {
   const [brand] = useState(previewBrandVariant)
   const [i, setI] = useState(initialVariant)
-  const [taskOpen, setTaskOpen] = useState(false)
+  // The task pop-up: its details (the Task fact) or its Assets (Edit details on a task's publication).
+  const [taskOpen, setTaskOpen] = useState<false | 'details' | 'assets'>(false)
+  const [editingOwn, setEditingOwn] = useState(false)
+  const { canEdit } = useAuth()
+  const { settings, saveSettings } = useStore()
+  // Signed in: edit it where it lives — a task's publication on the task (its Assets), one added
+  // in PublicationView in its form (like VideoView's edit).
+  const own = pub.task ? undefined : (settings.publications ?? []).find((o) => `pv:${o.id}` === pub.key)
+  const canEditThis = canEdit && (!!pub.task || !!own)
   const v = pub.variants[i] ?? pub.variants[0]
 
   // Esc closes (a pop-up over it — the task's details — takes Esc first).
@@ -124,7 +136,7 @@ export function PublicationReader({ pub, initialVariant = 0, onClose }: { pub: P
             {/* The task it belongs to — its details open over the reader. */}
             {pub.task && (
               <Fact label="Task">
-                <button type="button" onClick={() => setTaskOpen(true)} title="View the task's details" className="text-left underline decoration-line underline-offset-4 transition hover:decoration-ink">
+                <button type="button" onClick={() => setTaskOpen('details')} title="View the task's details" className="text-left underline decoration-line underline-offset-4 transition hover:decoration-ink">
                   {pub.task.name}
                 </button>
               </Fact>
@@ -158,12 +170,38 @@ export function PublicationReader({ pub, initialVariant = 0, onClose }: { pub: P
             <a href={download} className="inline-flex h-10 items-center gap-2 rounded-full bg-rmit-red px-5 text-sm font-bold text-white shadow-md shadow-rmit-red/25 transition hover:bg-rmit-red/90">
               <Download className="h-4 w-4" /> Download PDF
             </a>
-            <a href={pubUrl(v.file)} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-full bg-subtle px-5 text-sm font-semibold text-ink transition hover:bg-line">
-              <ExternalLink className="h-4 w-4" /> Open in new tab
-            </a>
+            {canEditThis ? (
+              <button
+                type="button"
+                onClick={() => (pub.task ? setTaskOpen('assets') : setEditingOwn(true))}
+                title={pub.task ? 'Edit it on its task (Assets)' : 'Edit this publication'}
+                className="inline-flex h-10 items-center gap-2 rounded-full bg-subtle px-5 text-sm font-semibold text-ink transition hover:bg-line"
+              >
+                <Pencil className="h-4 w-4" /> Edit details
+              </button>
+            ) : (
+              <a href={pubUrl(v.file)} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-full bg-subtle px-5 text-sm font-semibold text-ink transition hover:bg-line">
+                <ExternalLink className="h-4 w-4" /> Open in new tab
+              </a>
+            )}
           </div>
         </aside>
-        {pub.task && <HubTaskModal taskId={taskOpen ? pub.task.id : null} onClose={() => setTaskOpen(false)} />}
+        {pub.task && <HubTaskModal taskId={taskOpen ? pub.task.id : null} startOn={taskOpen === 'assets' ? 'assets' : undefined} onClose={() => setTaskOpen(false)} />}
+        {own && (
+          <Modal open={editingOwn} onClose={() => setEditingOwn(false)} title="Edit publication" widthClass="max-w-2xl" closeOnBackdrop={false}>
+            {editingOwn && (
+              <PublicationForm
+                initial={own}
+                categories={(settings.publicationView ?? DEFAULT_PUBLICATION_VIEW).categories}
+                onCancel={() => setEditingOwn(false)}
+                onSave={async (next) => {
+                  await saveSettings({ ...settings, publications: (settings.publications ?? []).map((o) => (o.id === next.id ? next : o)) })
+                  setEditingOwn(false)
+                }}
+              />
+            )}
+          </Modal>
+        )}
       </div>
     </div>,
     document.body,
