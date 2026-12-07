@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   AlertTriangle,
-  ArrowLeft,
   CalendarClock,
-  Check,
   ChevronDown,
   ChevronUp,
   ExternalLink,
@@ -1936,16 +1934,40 @@ export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, o
 
   return (
     <form onSubmit={handleSubmit} className="task-form space-y-5">
+      {/* Two tabs: the task's Details, and its Assets (asset lines — name, FA link, demo
+          images / videos / PDFs). Leaving Assets checks its lines first (closeAssets). */}
+      <div role="tablist" aria-label="Task" className="inline-flex items-center gap-0.5 rounded-xl bg-subtle p-1">
+        {(
+          [
+            ['details', 'Details'],
+            ['assets', 'Assets'],
+          ] as const
+        ).map(([key, label]) => {
+          const on = key === 'assets' ? assetsOpen : !assetsOpen
+          return (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              onClick={() => (key === 'assets' ? setAssetsOpen(true) : assetsOpen && closeAssets())}
+              className={cx(
+                'inline-flex items-center gap-2 rounded-lg px-4 py-1.5 text-sm font-semibold transition',
+                on ? 'bg-card text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink',
+              )}
+            >
+              {key === 'assets' && <Paperclip className="h-3.5 w-3.5" />}
+              {label}
+              {key === 'assets' && hasAssets && (
+                <span className="rounded-full bg-emerald-500/15 px-1.5 text-[11px] font-bold tabular-nums text-emerald-600 dark:text-emerald-400">{assetLineCount}</span>
+              )}
+            </button>
+          )
+        })}
+      </div>
       {assetsOpen ? (
-        // `task-assets-panel` lets the surrounding Modal narrow itself (see ui/Modal).
-        <div className="task-assets-panel space-y-4">
-          <button
-            type="button"
-            onClick={closeAssets}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted transition hover:text-ink"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> Back to task
-          </button>
+        // The Assets tab: centred at a comfortable reading width (the pop-up keeps its size).
+        <div className="task-assets-panel mx-auto max-w-6xl space-y-4">
           {showLineProblems && (lineIssues.length > 0 || linksPending) && (
             <div className="rounded-xl border border-brand-200 bg-brand-50 px-4 py-2.5 text-sm text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300">
               <ul className="list-disc space-y-0.5 pl-4">
@@ -1988,9 +2010,6 @@ export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, o
             </p>
             {baseline ? (
               <>
-                <button type="button" className="btn-outline" onClick={closeAssets}>
-                  Back to task
-                </button>
                 <button
                   type="button"
                   className="btn-primary disabled:opacity-40"
@@ -2004,7 +2023,7 @@ export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, o
               </>
             ) : (
               <button type="button" className="btn-primary" onClick={closeAssets}>
-                Done
+                Back to details
               </button>
             )}
           </div>
@@ -2689,28 +2708,6 @@ export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, o
 
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3 pt-2">
         <div className="flex items-center gap-2">
-          {/* Asset lines (name · FA link · demo) are task-level, not per-function. */}
-          <button
-            type="button"
-            onClick={() => setAssetsOpen(true)}
-            title={
-              hasAssets
-                ? `${assetLineCount} asset line${assetLineCount === 1 ? '' : 's'}`
-                : 'List this task’s assets — name, FA link and demo images / videos'
-            }
-            className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-subtle px-2.5 py-1 text-xs font-semibold text-muted transition hover:bg-card hover:text-ink"
-          >
-            <Paperclip className="h-3.5 w-3.5" />
-            Assets
-            {hasAssets && (
-              <span
-                aria-label="Has assets"
-                className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-500 text-white"
-              >
-                <Check className="h-2.5 w-2.5" strokeWidth={3.5} />
-              </span>
-            )}
-          </button>
           {mondayUrl ? (
             <a
               href={mondayUrl}

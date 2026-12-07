@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.30.3',
+    date: '2026-12-07',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'Task editor: Details and Assets are now two tabs at the top (everywhere the editor opens — dashboard, Task List, New task, VideoView and PublicationShelf). The editor keeps its size and place when you switch.',
+      },
+    ],
+  },
+  {
     version: '0.30.2',
     date: '2026-12-07',
     notes: [

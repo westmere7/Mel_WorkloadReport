@@ -1788,3 +1788,10 @@ visit, Total time; `Table` (name + two right-aligned columns, faint currentColor
 each row, fixed `slots`) for Countries (visitors · share) and the page's own table (All: pages;
 VideoView: opens · watched; PublicationShelf: opens · downloads; Dashboard: views · avg time).
 `short` (stage < 720px) tightens; `tiny` (< 600px) hides the trend. No uppercase tracked labels.
+
+**v0.30.3 — task editor tabs.** `TaskForm` opens with a "Details · Assets (n)" tab strip
+(`role=tablist aria-label="Task"`); it replaces the old footer "Assets" button and the "Back to
+task" links (leaving Assets still runs `closeAssets` checks; a new task's Assets footer says "Back
+to details"). The Modal no longer narrows for `.task-assets-panel` (the panel centres itself at
+max-w-6xl), and wide modals sit at 6vh from the top on desktop instead of centring, so switching
+tabs never moves the header.

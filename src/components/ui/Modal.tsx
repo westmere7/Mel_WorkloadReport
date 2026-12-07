@@ -70,9 +70,10 @@ export function Modal({ open, onClose, title, children, footer, wide, widthClass
       onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
-        // A wide modal showing a task's Assets panel narrows a little — those rows read
-        // better shorter. (A view the user switched to, not data: no resizing on content.)
-        className={`card my-auto w-full ${widthClass ?? (wide ? 'max-w-3xl lg:max-w-[88rem] lg:has-[.task-assets-panel]:!max-w-6xl' : 'max-w-lg')} p-0`}
+        // One width whatever's inside (a task's Details and Assets tabs keep the same size).
+        // Wide pop-ups sit near the top on desktop (not centred), so switching a task's tabs
+        // doesn't move the header and tabs — only the bottom edge follows the content.
+        className={`card my-auto w-full ${widthClass ?? (wide ? 'max-w-3xl lg:mb-auto lg:mt-[6vh] lg:max-w-[88rem]' : 'max-w-lg')} p-0`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* min-w-0 on the heading (and shrink-0 on the close button) so a long
