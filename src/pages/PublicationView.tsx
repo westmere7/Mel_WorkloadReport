@@ -1,52 +1,44 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Download, ExternalLink, FolderOpen, Moon, Sun } from 'lucide-react'
+import { BookOpen, Download, FolderOpen, Moon, Sun } from 'lucide-react'
 import { HubLockup, previewBrandVariant } from '../components/hub/HubBrand'
 import { SiteFooter } from '../components/SiteFooter'
+import { PublicationReader } from '../components/pub/PublicationReader'
+import { useStore } from '../data/store'
 import { hasChosenTheme, showTheme, useTheme } from '../lib/theme'
 import { cx } from '../lib/format'
+import { publicationsFromTasks, pubDownloadUrl, pubSize, pubUrl, type Publication } from '../lib/publications'
+import type { PublicationFile } from '../types'
 
 /**
- * GCMC PublicationView — the team's publications (PDFs), a simple first version.
+ * GCMC PublicationView — the team's publications (PDFs).
  *
- * The files live in Cloudflare R2 and are served by a small read-only Worker
- * (workers/publications): /manifest.json lists the publications, each with its language
- * VARIANTS; the page shows one card per publication — its default variant (the first) —
- * with the others a click away. Only the small covers load with the page; a PDF is fetched
- * only when it's opened or downloaded.
+ * A publication is a task's asset line with PDFs (each a language version, the first the
+ * default) — or, for now, an entry in the bucket's manifest.json that's on no task. The files
+ * live in Cloudflare R2 behind a read-only Worker (workers/publications). Only the small covers
+ * load with the page; a PDF is fetched when it's read or downloaded. A card opens the READER:
+ * the PDF beside its details and the task it belongs to (like VideoView's full view).
  */
 
-/** Where the publications Worker serves from. */
-export const PUBLICATIONS_URL = (import.meta.env.VITE_PUBLICATIONS_URL as string | undefined) ?? 'https://gcmc-publications.danh-nguyen15.workers.dev'
-
-interface Variant {
-  language: string
-  file: string
-  cover: string
-  pages: number
-  bytes: number
-  downloadName: string
-  /** This version's own SharePoint (final artwork) link, if it differs from the publication's. */
-  faUrl?: string
-}
-interface Publication {
+/** The bucket's list (publications added straight to PublicationView, before uploads exist). */
+interface ManifestPub {
   id: string
   title: string
-  audience: string
+  audience?: string
   year: number | null
-  /** The SharePoint (final artwork) folder — like VideoView's FA links. Optional. */
+  description?: string
+  otherLanguages?: string[]
   faUrl?: string
-  variants: Variant[]
+  variants: (PublicationFile & { id?: string })[]
 }
-
-const mb = (b: number) => `${(b / 1048576).toFixed(1)} MB`
-const url = (key: string) => `${PUBLICATIONS_URL}/${key}`
 
 export function PublicationViewPage() {
   const [brand] = useState(previewBrandVariant)
   const { theme, toggle } = useTheme()
-  const [pubs, setPubs] = useState<Publication[] | null>(null)
+  const { tasks, loading } = useStore()
+  const [manifest, setManifest] = useState<ManifestPub[] | null>(null)
   const [failed, setFailed] = useState(false)
+  const [open, setOpen] = useState<{ key: string; variant: number } | null>(null)
 
   // Opens dark, like VideoView, until someone picks a theme with the toggle.
   useEffect(() => {
@@ -61,17 +53,34 @@ export function PublicationViewPage() {
   }, [])
   useEffect(() => {
     let alive = true
-    fetch(url('manifest.json'))
+    fetch(pubUrl('manifest.json'))
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((m: { publications: Publication[] }) => alive && setPubs(m.publications ?? []))
-      .catch(() => alive && setFailed(true))
+      .then((m: { publications: ManifestPub[] }) => alive && setManifest(m.publications ?? []))
+      .catch(() => alive && (setFailed(true), setManifest([])))
     return () => {
       alive = false
     }
   }, [])
 
-  // Newest first; undated ones last.
-  const sorted = useMemo(() => [...(pubs ?? [])].sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || a.title.localeCompare(b.title)), [pubs])
+  // Tasks' publications first; then the bucket's own, unless a task already has that file.
+  const pubs = useMemo<Publication[] | null>(() => {
+    if (loading || manifest === null) return null
+    const fromTasks = publicationsFromTasks(tasks)
+    const onTasks = new Set(fromTasks.flatMap((p) => p.variants.map((v) => v.file)))
+    const standalone: Publication[] = manifest
+      .filter((m) => !m.variants.some((v) => onTasks.has(v.file)))
+      .map((m) => ({
+        key: m.id,
+        title: m.title,
+        info: { description: m.description, year: m.year, audience: m.audience, otherLanguages: m.otherLanguages },
+        faUrl: m.faUrl ?? '',
+        variants: m.variants.map((v, i) => ({ ...v, id: v.id ?? `${m.id}-${i}` })),
+      }))
+    // Newest year first; undated last.
+    return [...fromTasks, ...standalone].sort((a, b) => (b.info.year ?? 0) - (a.info.year ?? 0) || a.title.localeCompare(b.title))
+  }, [tasks, loading, manifest])
+
+  const reading = open && pubs ? pubs.find((p) => p.key === open.key) : undefined
 
   return (
     <div className="flex min-h-screen flex-col bg-surface text-ink">
@@ -101,51 +110,54 @@ export function PublicationViewPage() {
           </p>
         </div>
 
-        {failed ? (
+        {failed && pubs?.length === 0 ? (
           <p className="mt-12 text-sm text-muted">The publications couldn’t be loaded. Try again in a moment.</p>
         ) : (
-          <div className="mt-8 grid grid-cols-2 gap-x-3 gap-y-9 sm:mt-10 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] lg:grid-cols-[repeat(auto-fill,minmax(230px,1fr))] sm:gap-x-7 sm:gap-y-12">
+          <div className="mt-8 grid grid-cols-2 gap-x-3 gap-y-9 sm:mt-10 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] sm:gap-x-7 sm:gap-y-12 lg:grid-cols-[repeat(auto-fill,minmax(230px,1fr))]">
             {pubs === null
               ? Array.from({ length: 5 }).map((_, i) => <CardSkeleton key={i} />)
-              : sorted.map((p) => <PublicationCard key={p.id} p={p} />)}
+              : pubs.map((p) => <PublicationCard key={p.key} p={p} onRead={(variant) => setOpen({ key: p.key, variant })} />)}
           </div>
         )}
-        {pubs !== null && pubs.length === 0 && <p className="mt-12 text-sm text-muted">No publications yet.</p>}
+        {pubs !== null && pubs.length === 0 && !failed && <p className="mt-12 text-sm text-muted">No publications yet.</p>}
       </main>
 
       <div className="mx-auto w-full max-w-[96rem] px-5 pb-6 sm:px-10">
         <SiteFooter compact />
       </div>
+
+      {reading && <PublicationReader pub={reading} initialVariant={open!.variant} onClose={() => setOpen(null)} />}
     </div>
   )
 }
 
-/** One publication: the chosen variant's cover, then its details, languages and actions. */
-function PublicationCard({ p }: { p: Publication }) {
+/** One publication: the chosen version's cover, then its details, languages and actions. */
+function PublicationCard({ p, onRead }: { p: Publication; onRead: (variant: number) => void }) {
   const [i, setI] = useState(0)
   const v = p.variants[i] ?? p.variants[0]
   if (!v) return null
-  const meta = [p.year, p.audience].filter(Boolean).join(' · ')
-  const fa = v.faUrl || p.faUrl
+  const meta = [p.info.year, p.info.audience].filter(Boolean).join(' · ')
+  const fa = p.faUrl
   // Phones: full-width stacked buttons (two cards a row); bigger screens: side by side.
   const btn = 'inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-full px-4 text-[13px] transition sm:w-auto'
   return (
     <article className="flex min-w-0 flex-col">
-      {/* The cover opens the PDF in the browser (fetched only now). */}
-      <a href={url(v.file)} target="_blank" rel="noopener noreferrer" title={`Open ${p.title} (${v.language})`} className="group block">
-        <div className="relative aspect-[640/906] overflow-hidden rounded-xl bg-card shadow-md sm:rounded-2xl ring-1 ring-line transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl">
-          <img key={v.cover} src={url(v.cover)} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+      {/* The cover opens the reader. */}
+      <button type="button" onClick={() => onRead(i)} title={`Read ${p.title} (${v.language})`} className="group block text-left">
+        <div className="relative aspect-[640/906] overflow-hidden rounded-xl bg-card shadow-md ring-1 ring-line transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl sm:rounded-2xl">
+          <img key={v.cover} src={pubUrl(v.cover)} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
         </div>
-      </a>
-      <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.12em] text-faint sm:mt-4 sm:text-[11px]">{meta}</p>
-      <h2 className="mt-1 text-sm font-semibold leading-snug sm:text-base">{p.title}</h2>
+      </button>
+      {meta && <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.12em] text-faint sm:mt-4 sm:text-[11px]">{meta}</p>}
+      <h2 className={cx('text-sm font-semibold leading-snug sm:text-base', meta ? 'mt-1' : 'mt-3 sm:mt-4')}>{p.title}</h2>
+      {p.info.description && <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-muted sm:text-[13px]">{p.info.description}</p>}
 
       {/* Languages: the default shows; the rest a click away. */}
       {p.variants.length > 1 && (
         <div role="radiogroup" aria-label={`${p.title} — language`} className="mt-2.5 flex flex-wrap gap-1.5">
           {p.variants.map((x, k) => (
             <button
-              key={x.file}
+              key={x.id}
               type="button"
               role="radio"
               aria-checked={k === i}
@@ -160,18 +172,19 @@ function PublicationCard({ p }: { p: Publication }) {
 
       <p className="mt-2 text-xs text-muted">
         {p.variants.length === 1 && <>{v.language} · </>}
-        {v.pages} pages · {mb(v.bytes)}
+        {v.pages} pages · {pubSize(v.bytes)}
       </p>
+      {/* Languages that exist but aren't uploaded here — in the FA folder (like VideoView's specs). */}
+      {p.info.otherLanguages && p.info.otherLanguages.length > 0 && (
+        <p className="mt-1 text-[11px] text-faint">Also in the FA folder: {p.info.otherLanguages.join(', ')}</p>
+      )}
       <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-        <a
-          href={url(`${v.file}?download=${encodeURIComponent(v.downloadName)}`)}
-          className={cx(btn, 'bg-rmit-red font-bold text-white shadow-md shadow-rmit-red/25 hover:bg-rmit-red/90')}
-        >
+        <a href={pubDownloadUrl(v, `${p.title} ${v.language}.pdf`)} className={cx(btn, 'bg-rmit-red font-bold text-white shadow-md shadow-rmit-red/25 hover:bg-rmit-red/90')}>
           <Download className="h-3.5 w-3.5" /> Download
         </a>
-        <a href={url(v.file)} target="_blank" rel="noopener noreferrer" className={cx(btn, 'bg-card font-semibold text-ink ring-1 ring-line hover:bg-subtle')}>
-          <ExternalLink className="h-3.5 w-3.5" /> Open
-        </a>
+        <button type="button" onClick={() => onRead(i)} className={cx(btn, 'bg-card font-semibold text-ink ring-1 ring-line hover:bg-subtle')}>
+          <BookOpen className="h-3.5 w-3.5" /> Read
+        </button>
         {/* The SharePoint folder (final artwork), when there is one — like VideoView's FA links. */}
         {fa && (
           <a href={fa} target="_blank" rel="noopener noreferrer" title={fa} className={cx(btn, 'bg-card font-semibold text-ink ring-1 ring-line hover:bg-subtle')}>

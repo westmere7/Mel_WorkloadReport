@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Archive, ArrowRightLeft, CalendarDays, Check, Clapperboard, LayoutDashboard, ChevronDown, Download, ExternalLink, Loader2, Lock, Pencil, Plus, RotateCcw, Settings2, Tag, Timer, Trash2, Users, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { AlertTriangle, Archive, ArrowRightLeft, BookOpen, CalendarDays, Check, Clapperboard, LayoutDashboard, ChevronDown, Download, ExternalLink, Loader2, Lock, Pencil, Plus, RotateCcw, Settings2, Tag, Timer, Trash2, Users, X } from 'lucide-react'
 import { Card, CardHeader } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
 import { Modal } from '../components/ui/Modal'
@@ -74,7 +75,20 @@ export function SettingsPage() {
   // The build's version + what's new sit in the page header, the same on every tab.
   const setHeaderSlots = useHeaderSlots()
   useEffect(() => {
-    setHeaderSlots({ right: <VersionBadge /> })
+    // Help (the manual) lives here now — the sidebar's book is PublicationView.
+    setHeaderSlots({
+      right: (
+        <span className="flex items-center gap-2">
+          <Link
+            to="/help"
+            className="flex h-9 items-center gap-2 rounded-xl border border-line bg-card px-3 text-xs font-semibold text-muted transition hover:text-ink"
+          >
+            <BookOpen className="h-4 w-4" /> Help
+          </Link>
+          <VersionBadge />
+        </span>
+      ),
+    })
     return () => setHeaderSlots({})
   }, [setHeaderSlots])
 

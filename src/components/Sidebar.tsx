@@ -34,14 +34,18 @@ interface NavItem {
   to: string
   label: string
   icon: LucideIcon
+  /** Opens in a new tab (the public showcases: VideoView, PublicationView). */
+  newTab?: boolean
+  /** A shorter label for the phone tab bar. */
+  short?: string
 }
 
 const NAV: NavItem[] = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/tasks', label: 'Task List', icon: List },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays },
-  { to: '/videos', label: 'VideoView', icon: Clapperboard },
-  { to: '/help', label: 'Help', icon: BookOpen },
+  { to: '/videos', label: 'VideoView', icon: Clapperboard, newTab: true },
+  { to: '/publications', label: 'PublicationView', icon: BookOpen, newTab: true, short: 'Publications' },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
 
@@ -74,16 +78,17 @@ export function Sidebar({
   const hideLabel = collapsed ? 'hidden' : 'hidden md:inline'
 
   // The Videos Hub, Help and Settings (last) sit at the BOTTOM of the rail; the rest stay grouped up top.
-  const BOTTOM = ['/videos', '/help', '/settings']
+  const BOTTOM = ['/videos', '/publications', '/settings']
   const topNav = nav.filter((item) => !BOTTOM.includes(item.to))
   const bottomNav = nav.filter((item) => BOTTOM.includes(item.to))
 
-  const renderLink = ({ to, label, icon: Icon }: NavItem) => (
+  const renderLink = ({ to, label, icon: Icon, newTab }: NavItem) => (
     <NavLink
       key={to}
       to={carry(to)}
       end={to === '/'}
-      title={label}
+      title={newTab ? `${label} (opens in a new tab)` : label}
+      {...(newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
       onClick={(e) => e.stopPropagation()}
       className={({ isActive }) =>
         cx(
@@ -216,11 +221,12 @@ export function MobileNav() {
 
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 flex items-stretch justify-around border-t border-line bg-card pb-[env(safe-area-inset-bottom)] md:hidden">
-      {nav.map(({ to, label, icon: Icon }) => (
+      {nav.map(({ to, label, icon: Icon, newTab, short }) => (
         <NavLink
           key={to}
           to={carry(to)}
           end={to === '/'}
+          {...(newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
           className={({ isActive }) =>
             cx(
               'flex flex-1 flex-col items-center justify-center gap-1 py-2 text-[10px] font-semibold transition',
@@ -231,7 +237,7 @@ export function MobileNav() {
           {({ isActive }) => (
             <>
               <Icon className="h-5 w-5 shrink-0" strokeWidth={2.2} />
-              <span>{label}</span>
+              <span>{short ?? label}</span>
               {isActive && <span className="sr-only">(current)</span>}
             </>
           )}

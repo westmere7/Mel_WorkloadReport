@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { CalendarClock, ChevronDown, ChevronsUpDown, ExternalLink, Play, Star } from 'lucide-react'
 import { LineSummary } from './TaskAssetsEditors'
 import { linkHost, videoThumb, withLooseImages } from '../lib/links'
+import { pubUrl } from '../lib/publications'
 import { Badge, toneForLabel } from './ui/Badge'
 import { ImageLightbox } from './ui/ImageLightbox'
 import { MondayWorkloadButton } from './MondayWorkloadButton'
@@ -280,8 +281,21 @@ export function TaskDetails({
                   <span className="shrink-0 text-[11px] text-faint">No FA link</span>
                 )}
                 <FoldButton open onClick={() => toggleFold(l.id)} />
-                {(l.imageIds.length > 0 || l.videos.length > 0) && (
+                {(l.imageIds.length > 0 || l.videos.length > 0 || (l.publications?.length ?? 0) > 0) && (
                   <div className="flex w-full flex-wrap gap-1.5">
+                    {/* PDFs (PublicationView): their covers, each opening the PDF. */}
+                    {(l.publications ?? []).map((p) => (
+                      <a
+                        key={p.id}
+                        href={pubUrl(p.file)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`${p.language} PDF · ${p.pages} pages`}
+                        className="group relative h-14 w-10 overflow-hidden rounded-md border border-line bg-subtle"
+                      >
+                        <img src={pubUrl(p.cover)} alt="" loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" />
+                      </a>
+                    ))}
                     {l.imageIds.map((id) => {
                       const img = imgById.get(id)
                       return img ? (

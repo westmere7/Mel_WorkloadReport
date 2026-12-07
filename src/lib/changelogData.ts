@@ -26,6 +26,24 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.28.0',
+    date: '2026-12-07',
+    notes: [
+      {
+        kind: 'new',
+        text: 'Tasks can hold publications (PDFs): a task’s asset line with PDFs is a publication, each PDF a language version. Edit languages, the default, description, year, audience and other languages kept in the FA folder in the task’s Assets.',
+      },
+      {
+        kind: 'new',
+        text: 'PublicationView: publications come from their tasks; a reader opens each one beside its details, languages, FA folder and the task it belongs to.',
+      },
+      {
+        kind: 'improved',
+        text: 'The sidebar’s book is now PublicationView (Help moved to Settings); VideoView and PublicationView open in a new tab.',
+      },
+    ],
+  },
+  {
     version: '0.27.0',
     date: '2026-12-07',
     notes: [

@@ -39,8 +39,15 @@ export default function App() {
         }
       />
 
-      {/* GCMC PublicationView — the team's PDFs, served from Cloudflare R2 (workers/publications). Public; no store. */}
-      <Route path="/publications/*" element={<PublicationViewPage />} />
+      {/* GCMC PublicationView — the team's PDFs (on tasks' asset lines; files in Cloudflare R2). Public, store only, like VideoView. */}
+      <Route
+        path="/publications/*"
+        element={
+          <StoreProvider>
+            <PublicationViewPage />
+          </StoreProvider>
+        }
+      />
 
       {/* Everything else runs inside the app shell (store + chrome). */}
       <Route element={<StoreShell />}>

@@ -1,4 +1,4 @@
-import type { AssetLine, ShowcaseVideo, TaskImage, TaskLinks } from '../types'
+import type { AssetLine, PublicationFile, PublicationInfo, ShowcaseVideo, TaskImage, TaskLinks } from '../types'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // A task's ASSET LINES: each deliverable's name, its FA (final artwork) link — where
@@ -23,6 +23,35 @@ const isVideo = (v: unknown): v is ShowcaseVideo => {
   return !!x && typeof x.url === 'string' && (x.provider === 'youtube' || x.provider === 'vimeo') && !!x.videoId
 }
 
+const isPubFile = (p: unknown): p is PublicationFile => {
+  const x = p as PublicationFile | null
+  return !!x && typeof x.id === 'string' && typeof x.file === 'string' && /^pdf\//.test(x.file) && typeof x.cover === 'string'
+}
+const cleanPubFile = (p: PublicationFile): PublicationFile => ({
+  id: p.id,
+  language: typeof p.language === 'string' && p.language.trim() ? p.language.trim() : 'English',
+  file: p.file,
+  cover: p.cover,
+  pages: typeof p.pages === 'number' && p.pages > 0 ? p.pages : 0,
+  bytes: typeof p.bytes === 'number' && p.bytes > 0 ? p.bytes : 0,
+  ...(typeof p.downloadName === 'string' && p.downloadName ? { downloadName: p.downloadName } : {}),
+  ...(typeof p.addedAt === 'string' && p.addedAt ? { addedAt: p.addedAt } : {}),
+})
+const cleanPubInfo = (raw: unknown): PublicationInfo | undefined => {
+  const r = (raw ?? null) as PublicationInfo | null
+  if (!r || typeof r !== 'object') return undefined
+  const out: PublicationInfo = {}
+  if (typeof r.description === 'string' && r.description.trim()) out.description = r.description.trim()
+  if (typeof r.year === 'number' && r.year > 1900 && r.year < 3000) out.year = Math.round(r.year)
+  else if (r.year === null) out.year = null
+  if (typeof r.audience === 'string' && r.audience.trim()) out.audience = r.audience.trim()
+  if (Array.isArray(r.otherLanguages)) {
+    const langs = r.otherLanguages.filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim())
+    if (langs.length) out.otherLanguages = [...new Set(langs)]
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
 /** Tolerant reader for the stored jsonb (null, partial, or the short-lived
  *  `{ assets, videos }` shape — each old asset link becomes a line). */
 export function normalizeLinks(raw: unknown): TaskLinks {
@@ -36,6 +65,9 @@ export function normalizeLinks(raw: unknown): TaskLinks {
           faUrl: typeof l.faUrl === 'string' ? l.faUrl : '',
           imageIds: Array.isArray(l.imageIds) ? l.imageIds.filter((x): x is string => typeof x === 'string') : [],
           videos: Array.isArray(l.videos) ? l.videos.filter(isVideo) : [],
+          // PDFs (PublicationView) — kept, or a save would drop them.
+          ...(Array.isArray(l.publications) && l.publications.some(isPubFile) ? { publications: l.publications.filter(isPubFile).map(cleanPubFile) } : {}),
+          ...(cleanPubInfo(l.publication) ? { publication: cleanPubInfo(l.publication) } : {}),
         }))
     : []
   if (Array.isArray(r.assets))
@@ -89,7 +121,7 @@ export function withLooseImages(lines: AssetLine[], images: TaskImage[]): AssetL
   return [...clean, { id: LOOSE_LINE_ID, name: 'Demo images', faUrl: '', imageIds: loose, videos: [] }]
 }
 
-export const lineIsEmpty = (l: AssetLine) => !l.name.trim() && !l.faUrl.trim() && !l.imageIds.length && !l.videos.length
+export const lineIsEmpty = (l: AssetLine) => !l.name.trim() && !l.faUrl.trim() && !l.imageIds.length && !l.videos.length && !l.publications?.length
 
 /** Why these lines can't be saved yet (empty = fine). Blank lines are ignored — they're dropped on save. */
 export function lineProblems(lines: AssetLine[]): string[] {
@@ -124,7 +156,18 @@ export function cleanLines(lines: AssetLine[]): AssetLine[] {
 
 /** Stable text form of the lines, for "has anything changed" checks. */
 export const linesSignature = (lines: AssetLine[]) =>
-  lines.map((l) => [l.id, l.name.trim(), l.faUrl.trim(), l.imageIds.join(','), l.videos.map((v) => `${v.provider}:${v.videoId}:${(v.categories ?? []).join('+')}:${(v.sizes ?? []).join('+')}:${(v.lengths ?? []).join('+')}`).join(',')].join('|'))
+  lines.map((l) =>
+    [
+      l.id,
+      l.name.trim(),
+      l.faUrl.trim(),
+      l.imageIds.join(','),
+      l.videos.map((v) => `${v.provider}:${v.videoId}:${(v.categories ?? []).join('+')}:${(v.sizes ?? []).join('+')}:${(v.lengths ?? []).join('+')}`).join(','),
+      // PDFs and the publication's details count as changes too.
+      (l.publications ?? []).map((p) => `${p.id}:${p.language}`).join(','),
+      JSON.stringify(l.publication ?? null),
+    ].join('|'),
+  )
 
 // ── Asset links ─────────────────────────────────────────────────────────────
 

@@ -1666,3 +1666,30 @@ images, videos **and** PDFs; one line = one publication, its PDFs = languages), 
 function that checks the sign-in and issues a short-lived signed upload pass the Worker verifies;
 covers made in the browser with pdf.js; direct uploads stored in settings (new column).
 
+## 34. Publications on tasks, the reader, nav ⚠️ v0.28.0
+
+**Data.** `AssetLine.publications?: PublicationFile[]` (R2 keys `file` / `cover`, language,
+pages, bytes, downloadName, addedAt) + `AssetLine.publication?: PublicationInfo` (description,
+year — null = undated, absent = the task's end/start year — audience, otherLanguages = in the
+FA folder, not uploaded). A line with PDFs IS a publication; the first PDF is the default.
+`normalizeLinks` keeps both (cleaned), `lineIsEmpty` and `linesSignature` count them — older
+builds dropped unknown line fields on save, so data like this must only be written once the
+reading code is live.
+
+**Where it shows.** `lib/publications.ts`: `pubUrl`, `pubSize`, `pubDownloadUrl`,
+`publicationsFromTasks`. PublicationView (now inside `StoreProvider`) lists tasks' publications,
+then the bucket's `manifest.json` entries whose files are on no task. `components/pub/PublicationReader.tsx`
+= the reader (like VideoDetail): the PDF in the browser's viewer (touch: cover + "Open the PDF"),
+languages, facts, Task (opens HubTaskModal), Final artwork card, Download / Open in new tab.
+Task Assets: `PublicationPanel` in TaskAssetsEditors (rename languages, Make default, remove,
+details); LineSummary counts "n PDFs"; TaskDetails shows the covers. Adding PDFs from a task
+waits for the upload gatekeeper (see §33 "Next").
+
+**Nav.** Sidebar: the book is PublicationView (`/publications`), Help moved to a button in the
+Settings header; VideoView and PublicationView open in a new tab (`newTab`, phone label
+"Publications").
+
+**Data placed (2026-12-07).** The 5 publications were put on tasks (Adult Learner Guide, COP
+Parents guide, 2026 Publications ×2, International Guide paid social video brief); backup of
+those tasks before: `App_data_temp/backups/tasks-before-publications-2026-12-07.json`.
+

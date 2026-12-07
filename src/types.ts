@@ -193,6 +193,38 @@ export interface AssetLine {
   imageIds: string[]
   /** Demo videos, by YouTube / Vimeo link. */
   videos: ShowcaseVideo[]
+  /** PDFs (PublicationView): the line IS a publication and each PDF one of its language
+   *  versions — the first is the default. Files live in Cloudflare R2 (workers/publications). */
+  publications?: PublicationFile[]
+  /** The publication's details, when the line has PDFs. */
+  publication?: PublicationInfo
+}
+
+/** One PDF of a publication — a language version — stored in Cloudflare R2. */
+export interface PublicationFile {
+  id: string
+  /** Shown on its chip: "English", "中文 Chinese"… */
+  language: string
+  /** R2 keys, served by the publications Worker. */
+  file: string
+  cover: string
+  pages: number
+  bytes: number
+  /** The name it downloads as. */
+  downloadName?: string
+  /** ISO date it was added. */
+  addedAt?: string
+}
+
+/** A publication's details (on its asset line). */
+export interface PublicationInfo {
+  description?: string
+  /** The year it's for (the page shows the latest years); null = undated. */
+  year?: number | null
+  /** Who it's for: Domestic, International… */
+  audience?: string
+  /** Languages that exist in the FA folder but aren't uploaded here. */
+  otherLanguages?: string[]
 }
 
 /** A task's asset lines (stored in `tasks.links`). */

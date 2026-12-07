@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, ChevronsUpDown, ExternalLink, ImagePlus, Loader2, Play, Plus, Trash2, Video, X } from 'lucide-react'
-import type { AssetLine, ShowcaseVideo, TaskImage } from '../types'
+import type { AssetLine, PublicationInfo, ShowcaseVideo, TaskImage } from '../types'
+import { pubSize, pubUrl } from '../lib/publications'
 import { VideoCategoryPicker } from './VideoCategoryChips'
 import { VideoSpecsPicker, type Specs } from './VideoSpecs'
 import { ClearButton } from './ui/ClearButton'
@@ -204,7 +205,10 @@ export function LineSummary({
   const shownImgs = images.slice(0, SHOW)
   const shownVids = line.videos.slice(0, Math.max(0, SHOW - shownImgs.length))
   const more = images.length + line.videos.length - shownImgs.length - shownVids.length
-  const counts = [images.length && plural(images.length, 'image'), line.videos.length && plural(line.videos.length, 'video')].filter(Boolean).join(' · ')
+  const pdfs = line.publications ?? []
+  const counts = [images.length && plural(images.length, 'image'), line.videos.length && plural(line.videos.length, 'video'), pdfs.length && plural(pdfs.length, 'PDF')]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <div className="flex min-w-0 flex-1 items-center gap-3">
       <button
@@ -233,6 +237,12 @@ export function LineSummary({
         <span className="shrink-0 text-[11px] text-faint">No FA link</span>
       )}
       <span className="flex shrink-0 items-center gap-1">
+        {/* PDFs: the default's cover (the line is a publication). */}
+        {pdfs[0] && (
+          <a href={pubUrl(pdfs[0].file)} target="_blank" rel="noopener noreferrer" title={`${pdfs[0].language} PDF`} className="shrink-0">
+            <img src={pubUrl(pdfs[0].cover)} alt="" loading="lazy" className="h-7 w-5 rounded border border-line object-cover" />
+          </a>
+        )}
         {shownImgs.map((img) => (
           <button key={img.id} type="button" onClick={() => onOpenImage(img.url)} title="View larger" className="shrink-0">
             <img src={img.url} alt="" loading="lazy" className="h-7 w-7 cursor-zoom-in rounded border border-line object-cover" />
@@ -541,6 +551,9 @@ function LineCard({
         </div>
       )}
 
+      {/* PDFs: this line is a publication (PublicationView) — its language versions and details. */}
+      {(line.publications?.length ?? 0) > 0 && <PublicationPanel line={line} update={update} />}
+
       {videoOpen && (
         <div className="ml-8 mt-2 space-y-1">
           <div className="flex flex-wrap gap-2">
@@ -614,6 +627,109 @@ function LineCard({
           {vCatsMissing && <p className="text-[11px] font-medium text-rmit-red">Pick at least one category — it files the video in VideoView.</p>}
         </div>
       )}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * A line's PDFs (PublicationView): one publication, each PDF a language version — the first
+ * is the default. Edit the languages, the order, and the publication's details; remove a PDF.
+ * (Adding PDFs comes with uploads.)
+ */
+function PublicationPanel({ line, update }: { line: AssetLine; update: (patch: Partial<AssetLine>) => void }) {
+  const pubs = line.publications ?? []
+  const info = line.publication ?? {}
+  const setInfo = (patch: Partial<PublicationInfo>) => {
+    const next = { ...info, ...patch }
+    for (const k of Object.keys(next) as (keyof PublicationInfo)[]) if (next[k] === undefined || next[k] === '') delete next[k]
+    update({ publication: next })
+  }
+  const setFile = (id: string, language: string) => update({ publications: pubs.map((p) => (p.id === id ? { ...p, language } : p)) })
+  const makeDefault = (id: string) => update({ publications: [...pubs.filter((p) => p.id === id), ...pubs.filter((p) => p.id !== id)] })
+  const remove = (id: string) => update({ publications: pubs.filter((p) => p.id !== id) })
+  // Typed as text, kept as a list (committed on leaving the field).
+  const [langs, setLangs] = useState((info.otherLanguages ?? []).join(', '))
+  useEffect(() => setLangs((info.otherLanguages ?? []).join(', ')), [line.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const field = 'h-9 w-full rounded-lg border border-line bg-card px-2.5 text-sm text-ink outline-none placeholder:text-faint focus:border-ink/40'
+
+  return (
+    <div className="ml-8 mt-3 rounded-xl border border-line bg-card p-3">
+      <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-faint">
+        Publication · {pubs.length} PDF{pubs.length === 1 ? '' : 's'}
+      </p>
+      <div className="mt-2.5 flex flex-wrap items-start gap-3">
+        {pubs.map((p, i) => (
+          <div key={p.id} className="w-[104px]">
+            <div className="group relative aspect-[640/906] overflow-hidden rounded-lg border border-line bg-subtle">
+              <a href={pubUrl(p.file)} target="_blank" rel="noopener noreferrer" title="Open the PDF" className="block h-full w-full">
+                <img src={pubUrl(p.cover)} alt="" loading="lazy" className="h-full w-full object-cover" />
+              </a>
+              {i === 0 && pubs.length > 1 && (
+                <span className="absolute left-1 top-1 rounded bg-black/65 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">Default</span>
+              )}
+              <button type="button" onClick={() => remove(p.id)} title="Remove this PDF" aria-label={`Remove the ${p.language} PDF`} className={TILE_REMOVE}>
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+            <input
+              value={p.language}
+              onChange={(e) => setFile(p.id, e.target.value)}
+              aria-label={`Language of PDF ${i + 1}`}
+              className="mt-1.5 h-8 w-full rounded-lg border border-line bg-subtle px-2 text-xs font-semibold text-ink outline-none focus:border-ink/40"
+            />
+            <p className="mt-1 text-[10px] text-faint">
+              {p.pages} pages · {pubSize(p.bytes)}
+            </p>
+            {i > 0 && (
+              <button type="button" onClick={() => makeDefault(p.id)} className="mt-0.5 text-[11px] font-semibold text-muted underline decoration-line underline-offset-2 hover:text-ink">
+                Make default
+              </button>
+            )}
+          </div>
+        ))}
+        <div className="flex aspect-[640/906] w-[104px] items-center justify-center rounded-lg border-2 border-dashed border-line px-2 text-center text-[11px] leading-snug text-faint">
+          Adding PDFs is coming next
+        </div>
+      </div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-[7rem_minmax(0,1fr)]">
+        <textarea
+          value={info.description ?? ''}
+          onChange={(e) => setInfo({ description: e.target.value })}
+          rows={2}
+          placeholder="A line or two about it (shown on PublicationView)"
+          aria-label="Publication description"
+          className="w-full resize-y rounded-lg border border-line bg-card px-2.5 py-2 text-sm text-ink outline-none placeholder:text-faint focus:border-ink/40 sm:col-span-2"
+        />
+        <input
+          type="number"
+          inputMode="numeric"
+          value={info.year ?? ''}
+          onChange={(e) => setInfo({ year: e.target.value ? Number(e.target.value) : undefined })}
+          placeholder="Year"
+          title="The year it's for — empty: the task's year"
+          aria-label="Publication year"
+          className={cx(field, '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none')}
+        />
+        <input
+          value={info.audience ?? ''}
+          onChange={(e) => setInfo({ audience: e.target.value })}
+          placeholder="Who it's for — e.g. International, Domestic"
+          aria-label="Publication audience"
+          className={field}
+        />
+        <input
+          value={langs}
+          onChange={(e) => setLangs(e.target.value)}
+          onBlur={() => {
+            const list = [...new Set(langs.split(',').map((x) => x.trim()).filter(Boolean))]
+            setLangs(list.join(', '))
+            setInfo({ otherLanguages: list.length ? list : undefined })
+          }}
+          placeholder="Other languages in the FA folder (not uploaded) — e.g. Vietnamese, Thai"
+          aria-label="Other languages in the FA folder"
+          className={cx(field, 'sm:col-span-2')}
+        />
       </div>
     </div>
   )
