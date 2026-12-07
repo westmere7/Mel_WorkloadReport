@@ -19,7 +19,7 @@ export function previewBrandVariant(): BrandVariant {
 }
 
 /** The words beside the logo, in the chosen treatment. */
-export function HubWordmark({ variant, size = 'md' }: { variant: BrandVariant; size?: 'md' | 'lg' }) {
+export function HubWordmark({ variant, size = 'md', name = 'VideoView' }: { variant: BrandVariant; size?: 'md' | 'lg'; /** The hub's name under GCMC (VideoView, PublicationView). */ name?: string }) {
   useEffect(() => {
     if (variant === 'current' || document.getElementById('hub-brand-fonts')) return
     const l = document.createElement('link')
@@ -81,7 +81,7 @@ export function HubWordmark({ variant, size = 'md' }: { variant: BrandVariant; s
       return (
         <span className="min-w-0 leading-tight">
           <span className={cx('block font-black tracking-tight', size === 'lg' ? 'text-[18px]' : 'text-[15px]')}>GCMC</span>
-          <span className={cx('block font-bold text-rmit-red', size === 'lg' ? 'text-[15px]' : 'text-[13px]')}>VideoView</span>
+          <span className={cx('block font-bold text-rmit-red', size === 'lg' ? 'text-[15px]' : 'text-[13px]')}>{name}</span>
         </span>
       )
   }
@@ -93,13 +93,13 @@ export function BrandDivider({ className }: { className?: string }) {
 }
 
 /** RMIT logo │ hub name — the hub's lockup (sidebar, the full video view). */
-export function HubLockup({ variant, className }: { variant: BrandVariant; className?: string }) {
+export function HubLockup({ variant, className, name }: { variant: BrandVariant; className?: string; name?: string }) {
   return (
     <span className={cx('flex items-center gap-3', className)}>
       <img src="/RMIT_full.svg" alt="RMIT" className="h-8 w-auto shrink-0 dark:hidden" />
       <img src="/RMIT_red.svg" alt="RMIT" className="hidden h-8 w-auto shrink-0 dark:block" />
       <BrandDivider />
-      <HubWordmark variant={variant} />
+      <HubWordmark variant={variant} name={name} />
     </span>
   )
 }

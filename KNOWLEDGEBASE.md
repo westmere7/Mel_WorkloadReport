@@ -1636,3 +1636,33 @@ sets the dialog's height — long lists scroll inside. Esc closes a pop-up over 
 Task List: no-match search + Enter → New task named after the search
 (`useNewTask().openNewTaskNamed`). Hub logo type options are still being chosen:
 `components/hub/HubBrand.tsx` previews them with `?brand=a…e` (temporary).
+
+## 33. PublicationView (draft) and Cloudflare R2 ⚠️ v0.27.0
+
+**What.** `/publications` (`src/pages/PublicationView.tsx`, own HTML entry `publications/index.html`,
+vite input `publicationview`, vercel rewrite) — the team's PDFs as cover cards, newest year first.
+One card per **publication**; its **variants** are language versions (first = default, others a
+chip away). Open (inline) / Download (attachment, readable filename) / optional **FA folder**
+(SharePoint, `faUrl` on the publication or a variant). Lockup: `HubLockup name="PublicationView"`
+(HubBrand's wordmark now takes a `name`). Dark by default like VideoView. A "Draft" note is
+TEMPORARY until uploads exist.
+
+**Where the files live.** Cloudflare **R2** bucket `gcmc-publications` in the **RMIT** Cloudflare
+account (`8e3349d81fd0ed72370d3b9905d7b332`, danh.nguyen15@rmit.edu.vn) — free tier: 10 GB stored,
+**downloads free**. Served by the read-only Worker `workers/publications`
+(`https://gcmc-publications.danh-nguyen15.workers.dev`): `/manifest.json`, `/covers/<slug>.jpg`,
+`/pdf/<slug>.pdf` (`?download=<name>` → attachment). Range requests pass through (R2 always
+reports a `range` object — only honour it when the request had a `Range` header).
+Only covers load with the page; a PDF is fetched on Open / Download.
+
+**Deploying / uploading (for now, by CLI).** Wrangler uses a SEPARATE sign-in for the RMIT
+account so the personal one (neest, 7note) is untouched:
+`XDG_CONFIG_HOME='E:\WORK_OFFLINE\apps\App_data_temp\.wrangler-rmit' CLOUDFLARE_ACCOUNT_ID=8e3349d81fd0ed72370d3b9905d7b332 npx wrangler …`
+(`deploy` from `workers/publications`; `r2 object put gcmc-publications/<key> --file … --remote`).
+`manifest.json` is the list — rebuild + re-upload it when files change.
+
+**Next (planned).** Uploads from PublicationView and from a task's Assets tab (asset lines hold
+images, videos **and** PDFs; one line = one publication, its PDFs = languages), gated by a Supabase
+function that checks the sign-in and issues a short-lived signed upload pass the Worker verifies;
+covers made in the browser with pdf.js; direct uploads stored in settings (new column).
+

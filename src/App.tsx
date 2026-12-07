@@ -7,6 +7,7 @@ import { CardPresenterProvider } from './components/CardPresenter'
 import { Dashboard } from './pages/Dashboard'
 import { HelpPage } from './pages/Help'
 import { VideosHubPage } from './pages/VideosHub'
+import { PublicationViewPage } from './pages/PublicationView'
 import { TaskList } from './pages/TaskList'
 import { CalendarPage } from './pages/Calendar'
 import { SettingsPage } from './pages/Settings'
@@ -37,6 +38,9 @@ export default function App() {
           </StoreProvider>
         }
       />
+
+      {/* GCMC PublicationView — the team's PDFs, served from Cloudflare R2 (workers/publications). Public; no store. */}
+      <Route path="/publications/*" element={<PublicationViewPage />} />
 
       {/* Everything else runs inside the app shell (store + chrome). */}
       <Route element={<StoreShell />}>

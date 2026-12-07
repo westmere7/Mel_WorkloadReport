@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <!-- GCMC PublicationView's own entry (the same app as index.html): only the title and link
+         preview differ. vercel.json serves it for /publications. -->
+    <meta charset="UTF-8" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GCMC PublicationView</title>
+    <meta name="description" content="RMIT GCMC’s guides and course guides — read them or download the PDF." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="GCMC PublicationView" />
+    <meta property="og:title" content="GCMC PublicationView" />
+    <meta property="og:description" content="RMIT GCMC’s guides and course guides — read them or download the PDF." />
+    <meta property="og:url" content="https://mel-workload-report.vercel.app/publications" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="GCMC PublicationView" />
+    <meta name="twitter:description" content="RMIT GCMC’s guides and course guides — read them or download the PDF." />
+    <script>
+      // Apply the saved/system theme before first paint (avoids a flash). Opens dark until a theme is chosen, like VideoView.
+      (function () {
+        try {
+          var t = localStorage.getItem('mwr.theme') || 'dark'
+          if (t === 'system') t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+          if (t === 'dark') document.documentElement.classList.add('dark')
+        } catch (e) {}
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

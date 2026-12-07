@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.27.0',
+    date: '2026-12-07',
+    notes: [
+      {
+        kind: 'new',
+        text: 'GCMC PublicationView (draft) at /publications: the team’s guides and course guides with their covers, a language picker where a guide has several versions, and Open / Download for each PDF. Files are hosted on Cloudflare R2.',
+      },
+    ],
+  },
+  {
     version: '0.26.1',
     date: '2026-12-05',
     notes: [

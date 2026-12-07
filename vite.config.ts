@@ -56,7 +56,7 @@ export default defineConfig({
   // previews show its title, description and image; vercel.json routes /videos/* to it.
   build: {
     rollupOptions: {
-      input: { main: 'index.html', videoview: 'videos/index.html' },
+      input: { main: 'index.html', videoview: 'videos/index.html', publicationview: 'publications/index.html' },
     },
   },
   server: {

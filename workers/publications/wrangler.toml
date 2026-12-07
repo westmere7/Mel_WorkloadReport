@@ -1,0 +1,10 @@
+# GCMC PublicationView's file server: a read-only Worker in front of the R2 bucket.
+# Deploy (RMIT Cloudflare account):  npx wrangler deploy  (from this folder)
+name = "gcmc-publications"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[r2_buckets]]
+binding = "PUBS"
+bucket_name = "gcmc-publications"

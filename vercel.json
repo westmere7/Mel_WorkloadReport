@@ -4,6 +4,8 @@
   "rewrites": [
     { "source": "/videos", "destination": "/videos/index.html" },
     { "source": "/videos/(.*)", "destination": "/videos/index.html" },
+    { "source": "/publications", "destination": "/publications/index.html" },
+    { "source": "/publications/(.*)", "destination": "/publications/index.html" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
