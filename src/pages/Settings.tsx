@@ -33,6 +33,7 @@ import { AssetRatesModal } from '../components/AssetRatesModal'
 import { useScrollFade } from '../lib/useScrollFade'
 import { useHeaderSlots } from '../components/Layout'
 import { VideoViewPrefs } from '../components/VideoViewPrefs'
+import { PublicationPrefs } from '../components/pub/PublicationSettings'
 import type { LucideIcon } from 'lucide-react'
 import type { AppSettings, FunctionConfig, HolidayScope, Size } from '../types'
 
@@ -202,6 +203,7 @@ export function SettingsPage() {
 
       {tab === 'calendar' && <HolidaysCard />}
       {tab === 'videos' && <VideosHubSection />}
+      {tab === 'publications' && <PublicationsSection />}
 
     </div>
   )
@@ -938,15 +940,16 @@ const SCOPE_LABEL: Record<HolidayScope, string> = { all: 'Whole team', melbourne
  * shutdown — layered over the built-in public holidays on the Calendar page. Any
  * day or run of days, for the whole team or one location.
  */
-type SettingsTab = 'dashboard' | 'calendar' | 'videos'
+type SettingsTab = 'dashboard' | 'calendar' | 'videos' | 'publications'
 const SETTINGS_TABS: { key: SettingsTab; label: string; icon: LucideIcon }[] = [
   { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { key: 'calendar', label: 'Calendar', icon: CalendarDays },
   { key: 'videos', label: 'VideoView', icon: Clapperboard },
+  { key: 'publications', label: 'PublicationView', icon: BookOpen },
 ]
 const SETTINGS_TAB_KEY = 'mwr.settings.tab'
 /** Which tab a deep link (#hash) belongs to. */
-const HASH_TAB: Record<string, SettingsTab> = { '#videos-hub': 'videos', '#holidays': 'calendar', '#chart-groups': 'dashboard' }
+const HASH_TAB: Record<string, SettingsTab> = { '#videos-hub': 'videos', '#publications': 'publications', '#holidays': 'calendar', '#chart-groups': 'dashboard' }
 
 /** The open Settings tab: a deep link's tab, else the last one used (per browser). */
 function useSettingsTab(): [SettingsTab, (t: SettingsTab) => void] {
@@ -992,6 +995,21 @@ function VideosHubSection() {
       icon={Clapperboard}
     >
       <VideoViewPrefs />
+    </CollapsibleSection>
+  )
+}
+
+/** Settings → PublicationView: the same settings as PublicationView's own Settings page. */
+function PublicationsSection() {
+  return (
+    <CollapsibleSection
+      title="PublicationView"
+      subtitle="GCMC PublicationView’s title and description, its categories, every publication (add one here, or on a task’s Assets) and file storage."
+      storageKey="mwr.settings.publicationsOpen"
+      initialOpenHash="#publications"
+      icon={BookOpen}
+    >
+      <PublicationPrefs embedded />
     </CollapsibleSection>
   )
 }

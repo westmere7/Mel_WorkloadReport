@@ -1736,3 +1736,8 @@ falls back to `mwr.hub.defaultTheme` then dark; PublicationView to light).
 
 **Formatting note.** Project style ≈ `prettier --no-semi --single-quote --print-width 200`
 (there is no prettier config — plain `npx prettier` rewrites files with semicolons/double quotes).
+
+**v0.29.1.** `PublicationPrefs` (in `components/pub/PublicationSettings.tsx`) holds the settings;
+the /publications/settings page wraps it, and the dashboard's Settings has a PublicationView tab
+(`#publications`) with `<PublicationPrefs embedded />` (panels switch to bg-subtle blocks via a
+small context). The background pixel was tried and removed.

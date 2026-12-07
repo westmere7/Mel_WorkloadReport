@@ -26,6 +26,20 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.29.1',
+    date: '2026-12-07',
+    notes: [
+      {
+        kind: 'new',
+        text: 'Settings → PublicationView: the same settings as PublicationView’s own Settings page (title and description, categories, publications, storage), right in the dashboard.',
+      },
+      {
+        kind: 'improved',
+        text: 'PublicationView: the background RMIT pixel is gone.',
+      },
+    ],
+  },
+  {
     version: '0.29.0',
     date: '2026-12-07',
     title: 'PublicationView, for real',

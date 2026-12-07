@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { createContext, useContext, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowDown, ArrowLeft, ArrowUp, HardDrive, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { HubLockup, previewBrandVariant } from '../hub/HubBrand'
@@ -14,13 +14,41 @@ import { allPublications, pubSize, pubUrl, type Publication } from '../../lib/pu
 import { NeedsPasswordError, deleteFile, listFiles } from '../../lib/pubUpload'
 import type { PublicationFile, PublicationInfo, PublicationViewPrefs, StandalonePublication } from '../../types'
 
+/** The panels' look: cards on PublicationView's own Settings page, soft blocks inside the dashboard's Settings. */
+const PanelClass = createContext('rounded-2xl bg-card ring-1 ring-line')
+const usePanel = () => useContext(PanelClass)
+
 /**
- * PublicationView Settings (signed in): the page's title, description and categories; every
- * publication (a task's are edited on the task; ones added here, here); and storage clean-up
- * (files in Cloudflare that nothing uses any more).
+ * PublicationView Settings page (/publications/settings, signed in): its own top bar + the
+ * settings themselves (`PublicationPrefs`, also shown in the dashboard's Settings → PublicationView).
  */
 export function PublicationSettings() {
   const [brand] = useState(previewBrandVariant)
+  return (
+    <div className="min-h-screen bg-surface text-ink">
+      <header className="mx-auto flex w-full max-w-6xl items-center gap-4 px-5 pt-6 sm:px-10 sm:pt-8">
+        <Link to="/" title="GCMC Dashboard" className="transition hover:opacity-80">
+          <HubLockup variant={brand} name="PublicationView" className="[&_img]:h-9" />
+        </Link>
+        <Link to="/publications" className="ml-auto inline-flex items-center gap-1.5 text-sm font-semibold text-muted transition hover:text-ink">
+          <ArrowLeft className="h-4 w-4" /> Back to PublicationView
+        </Link>
+      </header>
+      <main className="mx-auto w-full max-w-6xl px-5 pb-16 pt-8 sm:px-10">
+        <h1 className="font-display text-[2rem] font-bold leading-tight">PublicationView settings</h1>
+        <p className="mb-8 mt-1.5 text-sm text-muted">The page’s title and categories, every publication, and storage. Publications on tasks are edited on their task.</p>
+        <PublicationPrefs />
+      </main>
+    </div>
+  )
+}
+
+/**
+ * PublicationView's settings: the page's title, description and categories; every publication
+ * (a task's are edited on the task; ones added here, here); and storage clean-up (files in
+ * Cloudflare that nothing uses any more). `embedded` = inside the dashboard's Settings.
+ */
+export function PublicationPrefs({ embedded = false }: { embedded?: boolean }) {
   const { tasks, settings, saveSettings } = useStore()
   const prefs = settings.publicationView ?? DEFAULT_PUBLICATION_VIEW
   const own = settings.publications ?? []
@@ -32,31 +60,14 @@ export function PublicationSettings() {
   const [removing, setRemoving] = useState<StandalonePublication | null>(null)
   const [taskId, setTaskId] = useState<string | null>(null)
 
+  const panel = embedded ? 'rounded-xl bg-subtle' : 'rounded-2xl bg-card ring-1 ring-line'
+
   return (
-    <div className="min-h-screen bg-surface text-ink">
-      <header className="mx-auto flex w-full max-w-6xl items-center gap-4 px-5 pt-6 sm:px-10 sm:pt-8">
-        <Link to="/" title="GCMC Dashboard" className="transition hover:opacity-80">
-          <HubLockup variant={brand} name="PublicationView" className="[&_img]:h-9" />
-        </Link>
-        <Link to="/publications" className="ml-auto inline-flex items-center gap-1.5 text-sm font-semibold text-muted transition hover:text-ink">
-          <ArrowLeft className="h-4 w-4" /> Back to PublicationView
-        </Link>
-      </header>
-
-      <main className="mx-auto w-full max-w-6xl space-y-8 px-5 pb-16 pt-8 sm:px-10">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="font-display text-[2rem] font-bold leading-tight">PublicationView settings</h1>
-            <p className="mt-1.5 text-sm text-muted">The page’s title and categories, every publication, and storage. Publications on tasks are edited on their task.</p>
-          </div>
-          <button type="button" className="btn-primary shrink-0" onClick={() => setEditing('new')}>
-            <Plus className="h-4 w-4" /> Add publication
-          </button>
-        </div>
-
+    <PanelClass.Provider value={panel}>
+      <div className={embedded ? 'space-y-5' : 'space-y-8'}>
         {/* ── The page ── */}
         <section className="grid gap-4 lg:grid-cols-2">
-          <div className="space-y-3 rounded-2xl bg-card p-5 ring-1 ring-line">
+          <div className={cx('space-y-3 p-5', panel)}>
             <h2 className="text-base font-bold">Title and description</h2>
             <SavedInput label="Title" value={prefs.title} onSave={(title) => setPrefs({ title: title || DEFAULT_PUBLICATION_VIEW.title })} />
             <SavedInput label="Description" value={prefs.description} multiline onSave={(description) => setPrefs({ description })} />
@@ -65,10 +76,15 @@ export function PublicationSettings() {
         </section>
 
         {/* ── Every publication ── */}
-        <section className="rounded-2xl bg-card ring-1 ring-line">
-          <p className="border-b border-line px-5 py-4 text-sm text-muted">
-            {pubs.length} publication{pubs.length === 1 ? '' : 's'} · {pubs.filter((p) => p.task).length} on tasks · {own.length} added here
-          </p>
+        <section className={panel}>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
+            <p className="text-sm text-muted">
+              {pubs.length} publication{pubs.length === 1 ? '' : 's'} · {pubs.filter((p) => p.task).length} on tasks · {own.length} added here
+            </p>
+            <button type="button" className="btn-primary shrink-0" onClick={() => setEditing('new')}>
+              <Plus className="h-4 w-4" /> Add publication
+            </button>
+          </div>
           <ul className="divide-y divide-line">
             {pubs.map((p) => {
               const mine = p.task ? undefined : own.find((o) => `pv:${o.id}` === p.key)
@@ -115,7 +131,7 @@ export function PublicationSettings() {
         </section>
 
         <StorageCleanup pubs={pubs} />
-      </main>
+      </div>
 
       <Modal open={!!editing} onClose={() => setEditing(null)} title={editing === 'new' ? 'Add publication' : 'Edit publication'} widthClass="max-w-2xl" closeOnBackdrop={false}>
         {editing && (
@@ -134,7 +150,7 @@ export function PublicationSettings() {
       </Modal>
       <RemoveDialog pub={removing} onClose={() => setRemoving(null)} onRemoved={(id) => setOwn(own.filter((o) => o.id !== id))} />
       <HubTaskModal taskId={taskId} startOn="assets" onClose={() => setTaskId(null)} />
-    </div>
+    </PanelClass.Provider>
   )
 }
 
@@ -170,8 +186,9 @@ function CategoriesEditor({ categories, onChange }: { categories: { id: string; 
     next.splice(i + d, 0, c)
     onChange(next)
   }
+  const panel = usePanel()
   return (
-    <div className="rounded-2xl bg-card p-5 ring-1 ring-line">
+    <div className={cx('p-5', panel)}>
       <h2 className="text-base font-bold">Categories</h2>
       <p className="mb-3 mt-0.5 text-xs text-muted">Across the top of the page, in this order. Renaming keeps every publication in it.</p>
       <ul className="space-y-1.5">
@@ -437,8 +454,9 @@ function StorageCleanup({ pubs }: { pubs: Publication[] }) {
       setState('idle')
     }
   }
+  const panel = usePanel()
   return (
-    <section className="rounded-2xl bg-card p-5 ring-1 ring-line">
+    <section className={cx('p-5', panel)}>
       <h2 className="flex items-center gap-2 text-base font-bold">
         <HardDrive className="h-4 w-4 text-muted" /> Storage
       </h2>

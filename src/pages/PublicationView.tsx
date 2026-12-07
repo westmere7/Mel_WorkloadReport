@@ -172,13 +172,7 @@ export function PublicationViewPage() {
       : null
 
   return (
-    <div className="relative isolate flex min-h-screen flex-col bg-surface text-ink">
-      {/* A big, very faint navy RMIT pixel behind the page (whole: never cut by the top or bottom). */}
-      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 flex items-center justify-center overflow-hidden">
-        <svg viewBox="0 0 52.1 50.1" className="h-[78vh] max-w-none text-rmit-navy opacity-[0.045] dark:text-white dark:opacity-[0.03]">
-          <path fill="currentColor" d="M26.2,0h-6.7v5.4h-11.1v11.3H0v16.6h8.4v11.3h11.1v5.4h5.9c13.8,0,25.9-11.1,25.9-25S40,0,26.2,0" />
-        </svg>
-      </div>
+    <div className="flex min-h-screen flex-col bg-surface text-ink">
       {/* ── Top: lockup · categories · theme / settings ── */}
       {/* Wide screens: three columns (logo | categories | search + icons) with the categories in the
           page's true centre, above the title. Narrower: logo · search · icons, categories centred below. */}
