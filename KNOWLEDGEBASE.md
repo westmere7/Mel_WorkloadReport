@@ -1781,3 +1781,10 @@ Unchanged on purpose: the address `/publications`, code names (`PublicationViewP
 `PublicationViewPrefs`, `settings.publicationView` / column `publication_view`, the file
 `pages/PublicationView.tsx`), storage keys, the Worker / bucket names, and past changelog entries.
 Sections 33–36 above still say "PublicationView" — same thing.
+
+**v0.30.2 — Insights stats column redesigned.** Visitors (big, Inter semibold) + `Delta` (↑/↓ % in
+emerald/red, or "No earlier data" / "No change"); a 2×2 hairline `<dl>`: Visits, Page views, Avg.
+visit, Total time; `Table` (name + two right-aligned columns, faint currentColor share bar behind
+each row, fixed `slots`) for Countries (visitors · share) and the page's own table (All: pages;
+VideoView: opens · watched; PublicationShelf: opens · downloads; Dashboard: views · avg time).
+`short` (stage < 720px) tightens; `tiny` (< 600px) hides the trend. No uppercase tracked labels.

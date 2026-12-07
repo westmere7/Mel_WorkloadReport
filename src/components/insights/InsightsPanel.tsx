@@ -1,10 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Layers, Loader2, RefreshCw } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, Layers, Loader2, RefreshCw } from 'lucide-react'
 import { getSupabase, isSupabaseConfigured } from '../../lib/supabaseClient'
 import { useTheme } from '../../lib/theme'
 import { cx } from '../../lib/format'
 import { Switch } from '../ui/Switch'
-import { TrendDelta } from '../ui/TrendDelta'
 import { DotMap, MAP_THEME, regionName, type MapCountry, type MapPlace } from './DotMap'
 
 /**
@@ -139,7 +138,8 @@ export default function InsightsPanel() {
     return () => m.removeEventListener('change', on)
   }, [])
   // Short windows: a tighter stats column (so it always fits without scrolling).
-  const short = wide && cardH < 700
+  const short = wide && cardH < 720
+  const tiny = wide && cardH < 600
   const layer = useMapLayer(cardRef, wide)
 
   useEffect(() => {
@@ -166,33 +166,27 @@ export default function InsightsPanel() {
   const perVisit = t.visits ? t.seconds / t.visits : 0
   const prevPerVisit = p.totals.visits ? p.totals.seconds / p.totals.visits : 0
 
-  // The page's own list (3 rows).
-  const list: { title: string; rows: { label: string; sub?: string; value: number; color?: string }[] } =
+  // The page's own table: what matters most for that page.
+  const table: { title: string; cols: [string, string]; rows: TableRow[] } =
     app === 'vv'
-      ? { title: 'Top videos', rows: s.videos.map((v) => ({ label: v.title || v.item, sub: `${dur(v.seconds)} watched`, value: v.opens, color: colors.vv })) }
+      ? { title: 'Top videos', cols: ['Opens', 'Watched'], rows: s.videos.map((v) => ({ label: v.title || v.item, cells: [fmt(v.opens), dur(v.seconds)], share: v.opens })) }
       : app === 'pv'
-        ? {
-            title: 'Top publications',
-            rows: s.publications.map((x) => ({ label: x.title || x.item, sub: `${fmt(x.downloads)} download${x.downloads === 1 ? '' : 's'}`, value: x.opens, color: colors.pv })),
-          }
+        ? { title: 'Top publications', cols: ['Opens', 'Downloads'], rows: s.publications.map((x) => ({ label: x.title || x.item, cells: [fmt(x.opens), fmt(x.downloads)], share: x.opens })) }
         : app === 'dash'
-          ? { title: 'Top pages', rows: s.pages.map((pg) => ({ label: pg.path, sub: `${dur(pg.views ? pg.seconds / pg.views : 0)} each`, value: pg.views, color: colors.dash })) }
+          ? { title: 'Top pages', cols: ['Views', 'Avg. time'], rows: s.pages.map((pg) => ({ label: pg.path, cells: [fmt(pg.views), dur(pg.views ? pg.seconds / pg.views : 0)], share: pg.views })) }
           : {
-              title: 'By page',
-              rows: APP_ORDER.map((k) => ({
-                label: APP_NAME[k],
-                sub: `${fmt(s.apps.find((a) => a.app === k)?.visitors ?? 0)} visitors`,
-                value: s.apps.find((a) => a.app === k)?.views ?? 0,
-                color: colors[k],
-              })),
+              title: 'Pages',
+              cols: ['Visitors', 'Views'],
+              rows: APP_ORDER.map((k) => {
+                const a = s.apps.find((x) => x.app === k)
+                return { label: APP_NAME[k], dot: colors[k], cells: [fmt(a?.visitors ?? 0), fmt(a?.views ?? 0)], share: a?.views ?? 0 }
+              }),
             }
-  // The third small number depends on the page.
-  const third =
-    app === 'vv'
-      ? { label: 'Watch time', value: dur(t.videoSeconds), now: t.videoSeconds, prev: p.totals.videoSeconds }
-      : app === 'pv'
-        ? { label: 'Downloads', value: fmt(t.downloads), now: t.downloads, prev: p.totals.downloads }
-        : { label: 'Time per visit', value: dur(perVisit), now: perVisit, prev: prevPerVisit }
+  const countryTotal = s.countries.reduce((n, c) => n + c.visitors, 0)
+  const countryRows: TableRow[] = s.countries
+    .filter((c) => c.country)
+    .map((c) => ({ label: regionName(c.country), cells: [fmt(c.visitors), `${countryTotal ? Math.round((c.visitors / countryTotal) * 100) : 0}%`], share: c.visitors }))
+  const vsLabel = `vs previous ${days === 365 ? '12 months' : `${days} days`}`
 
   return (
     <div className="space-y-4">
@@ -273,7 +267,7 @@ export default function InsightsPanel() {
           </div>
         )}
         <div className="pointer-events-none absolute left-0 top-0 lg:top-2">
-          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-faint">Where they are · drag to turn the world</p>
+          <p className="text-xs font-medium text-faint">Where visitors are · drag to turn the map</p>
           {error && <p className="mt-1 text-sm text-rmit-red">{error}</p>}
           {empty && <p className="mt-1 max-w-sm text-sm text-muted">No visits recorded in this period yet — only the live site counts.</p>}
         </div>
@@ -293,31 +287,38 @@ export default function InsightsPanel() {
         </div>
 
         {/* The numbers */}
-        <aside className={cx('pointer-events-auto relative flex flex-col py-5 lg:ml-auto lg:h-full lg:w-[420px] lg:max-w-[42%] lg:py-2', short ? 'gap-3.5' : 'gap-5')}>
+        <aside className={cx('pointer-events-auto relative flex flex-col py-5 lg:ml-auto lg:h-full lg:w-[400px] lg:max-w-[42%] lg:overflow-hidden lg:py-1', short ? 'gap-3.5' : 'gap-6')}>
           <div>
-            <p className="text-sm font-semibold text-muted">{app ? APP_NAME[app] : 'All pages'} · visitors</p>
-            <div className="mt-1 flex items-end gap-3">
-              <p className={cx('font-display font-bold leading-[0.9] tracking-tight tabular-nums', short ? 'text-[4.4rem]' : 'text-[6rem]')}>{fmt(t.visitors)}</p>
-              <span className="mb-2.5">
-                <TrendDelta current={t.visitors} previous={p.totals.visitors} size="md" title="Compared with the period before" />
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-sm font-medium text-muted">Visitors</span>
+              <span className="truncate text-xs text-faint">
+                {app ? APP_NAME[app] : 'All pages'} · {RANGES.find((r) => r.key === days)?.label}
               </span>
             </div>
-            <p className="mt-1.5 text-xs text-faint">
-              from {fmt(t.countries)} countr{t.countries === 1 ? 'y' : 'ies'} · compared with the {days === 365 ? '12 months' : `${days} days`} before
+            <p className={cx('mt-1 font-semibold leading-none tracking-[-0.03em] tabular-nums', short ? 'text-[3.25rem]' : 'text-[4.25rem]')}>{fmt(t.visitors)}</p>
+            <p className="mt-2 flex items-center gap-2 text-xs text-faint">
+              <Delta now={t.visitors} prev={p.totals.visitors} />
+              <span>{vsLabel}</span>
+              <span aria-hidden>·</span>
+              <span>
+                {fmt(t.countries)} countr{t.countries === 1 ? 'y' : 'ies'}
+              </span>
             </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-4">
-            <Small label="Visits" value={fmt(t.visits)} now={t.visits} prev={p.totals.visits} />
-            <Small label="Page views" value={fmt(t.views)} now={t.views} prev={p.totals.views} />
-            <Small label={third.label} value={third.value} now={third.now} prev={third.prev} />
-          </div>
+          {/* Four key numbers on a hairline grid */}
+          <dl className="grid grid-cols-2 border-y border-line">
+            <Kpi compact={short} label="Visits" value={fmt(t.visits)} now={t.visits} prev={p.totals.visits} className="border-b border-r border-line" />
+            <Kpi compact={short} label="Page views" value={fmt(t.views)} now={t.views} prev={p.totals.views} className="border-b border-line pl-4" />
+            <Kpi compact={short} label="Avg. visit" value={dur(perVisit)} now={perVisit} prev={prevPerVisit} className="border-r border-line" />
+            <Kpi compact={short} label="Total time" value={dur(t.seconds)} now={t.seconds} prev={p.totals.seconds} className="pl-4" />
+          </dl>
 
-          <Rows title="Top countries" slots={short ? 4 : 5} rows={s.countries.filter((c) => c.country).map((c) => ({ label: regionName(c.country), value: c.visitors }))} barClass="bg-rmit-red" />
-          <Rows title={list.title} slots={3} rows={list.rows} />
+          <Table title="Countries" cols={['Visitors', 'Share']} rows={countryRows} slots={short ? 3 : 5} compact={short} />
+          <Table title={table.title} cols={table.cols} rows={table.rows} slots={3} compact={short} />
 
-          <div className="mt-auto">
-            <Spark daily={s.daily} days={days} apps={app ? [app] : APP_ORDER} height={short ? 36 : 56} />
+          <div className={cx('mt-auto', tiny && 'hidden')}>
+            <Spark daily={s.daily} days={days} apps={app ? [app] : APP_ORDER} height={short ? 36 : 52} />
           </div>
         </aside>
       </div>
@@ -325,46 +326,71 @@ export default function InsightsPanel() {
   )
 }
 
-function Small({ label, value, now, prev }: { label: string; value: string; now: number; prev: number }) {
+/** Change vs the period before: a quiet arrow + percentage (green up, red down), or a plain note. */
+function Delta({ now, prev }: { now: number; prev: number }) {
+  if (!prev) return <span className="text-faint">{now ? 'No earlier data' : '—'}</span>
+  const pc = Math.round(((now - prev) / prev) * 100)
+  if (!pc) return <span className="text-faint">No change</span>
+  const up = pc > 0
   return (
-    <div className="min-w-0">
-      <p className="truncate text-[11px] font-semibold text-muted">{label}</p>
-      <p className="mt-1 truncate font-display text-[2rem] font-bold leading-none tabular-nums">{value}</p>
-      <TrendDelta current={now} previous={prev} size="sm" title="Compared with the period before" />
+    <span className={cx('inline-flex items-center gap-0.5 font-medium tabular-nums', up ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400')}>
+      {up ? <ArrowUpRight className="h-3.5 w-3.5" aria-hidden /> : <ArrowDownRight className="h-3.5 w-3.5" aria-hidden />}
+      <span className="sr-only">{up ? 'up' : 'down'}</span>
+      {Math.abs(pc)}%
+    </span>
+  )
+}
+
+function Kpi({ label, value, now, prev, className, compact }: { label: string; value: string; now: number; prev: number; className?: string; compact?: boolean }) {
+  return (
+    <div className={cx('min-w-0', compact ? 'py-2' : 'py-3', className)}>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className={cx('mt-0.5 truncate font-semibold leading-tight tracking-[-0.02em] tabular-nums', compact ? 'text-[1.3rem]' : 'text-[1.6rem]')}>{value}</dd>
+      <dd className="mt-0.5 text-xs">
+        <Delta now={now} prev={prev} />
+      </dd>
     </div>
   )
 }
 
-/** A short ranked list with bars; always `slots` rows tall. */
-function Rows({ title, rows, slots, barClass }: { title: string; rows: { label: string; sub?: string; value: number; color?: string }[]; slots: number; barClass?: string }) {
-  const max = Math.max(1, ...rows.map((r) => r.value))
+type TableRow = { label: string; cells: [string, string]; share: number; dot?: string }
+/** A compact ranked table: name + two right-aligned columns, a faint share bar behind each row. Always `slots` rows tall. */
+function Table({ title, cols, rows, slots, compact }: { title: string; cols: [string, string]; rows: TableRow[]; slots: number; compact?: boolean }) {
+  const max = Math.max(1, ...rows.map((r) => r.share))
   return (
-    <div>
-      <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-faint">{title}</p>
-      <ol className="mt-2">
+    <section>
+      <div className="flex items-baseline justify-between border-b border-line pb-1.5 text-xs">
+        <h4 className="text-[13px] font-semibold text-ink">{title}</h4>
+        <div className="flex text-faint">
+          {cols.map((c) => (
+            <span key={c} className="w-[76px] text-right">
+              {c}
+            </span>
+          ))}
+        </div>
+      </div>
+      <ol>
         {Array.from({ length: slots }, (_, i) => rows[i]).map((r, i) => (
-          <li key={i} className="h-[30px]">
+          <li key={i} className={cx('relative flex items-center text-[13px]', compact ? 'h-7' : 'h-8')}>
             {r && (
               <>
-                <div className="flex items-baseline justify-between gap-3 text-[13px] leading-tight">
-                  <span className="min-w-0 truncate" title={r.label}>
-                    {r.label}
-                    {r.sub && <span className="ml-1.5 text-[11px] text-faint">{r.sub}</span>}
-                  </span>
-                  <span className="shrink-0 tabular-nums text-muted">{fmt(r.value)}</span>
-                </div>
-                <div className="mt-1 h-1 rounded-full bg-subtle">
-                  <div
-                    className={cx('h-1 rounded-full transition-[width] duration-500', !r.color && (barClass ?? 'bg-ink'))}
-                    style={{ width: `${(r.value / max) * 100}%`, ...(r.color ? { background: r.color } : {}) }}
-                  />
-                </div>
+                <span
+                  aria-hidden
+                  className="absolute inset-y-1 left-0 rounded-[4px] text-ink transition-[width] duration-500"
+                  style={{ width: `${(r.share / max) * 100}%`, background: 'color-mix(in srgb, currentColor 5.5%, transparent)' }}
+                />
+                <span className="relative flex min-w-0 flex-1 items-center gap-2 pl-2" title={r.label}>
+                  {r.dot && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: r.dot }} />}
+                  <span className="truncate">{r.label}</span>
+                </span>
+                <span className="relative w-[76px] text-right tabular-nums text-ink">{r.cells[0]}</span>
+                <span className="relative w-[76px] pr-1 text-right tabular-nums text-muted">{r.cells[1]}</span>
               </>
             )}
           </li>
         ))}
       </ol>
-    </div>
+    </section>
   )
 }
 
@@ -396,9 +422,9 @@ function Spark({ daily, days, apps, height }: { daily: Summary['daily']; days: n
   const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })
   return (
     <div>
-      <div className="flex items-baseline justify-between text-[11px]">
-        <span className="font-bold uppercase tracking-[0.14em] text-faint">Page views per day</span>
-        <span className="tabular-nums text-muted">{hover !== null ? `${day(dates[hover])} · ${fmt(values[hover])}` : `peak ${fmt(max)}`}</span>
+      <div className="flex items-baseline justify-between text-xs">
+        <span className="text-[13px] font-semibold text-ink">Page views</span>
+        <span className="tabular-nums text-muted">{hover !== null ? `${day(dates[hover])} · ${fmt(values[hover])}` : `Peak ${fmt(max)} a day`}</span>
       </div>
       <div
         ref={box}

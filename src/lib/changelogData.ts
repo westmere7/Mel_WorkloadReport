@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.30.2',
+    date: '2026-12-07',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'Insights: cleaner numbers — visitors up top, then visits, page views, average visit and total time on a hairline grid, each with its change against the period before; countries and pages as compact tables.',
+      },
+    ],
+  },
+  {
     version: '0.30.1',
     date: '2026-12-07',
     notes: [
