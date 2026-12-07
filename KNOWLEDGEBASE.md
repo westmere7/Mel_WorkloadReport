@@ -1747,3 +1747,31 @@ a task's publication opens `HubTaskModal` on `startOn="assets"`; a standalone on
 exported `PublicationForm` in a Modal and saves `settings.publications`. Link preview:
 `public/og-publicationview.jpg` (1200×630, same template as VideoView's: navy #060726, lockup,
 headline, tilted covers) + og/twitter tags in `publications/index.html`.
+
+## 36. Insights (anonymous view tracking) ⚠️ v0.30.0
+
+**Collecting.** `lib/insights.ts` — `<InsightsTracker/>` (in main.tsx, inside the router) sends a
+`view` per route and its on-screen `time` (visible seconds only); `useItemInsights('video'|'pub', …)`
+in VideosHub (full view) and PublicationView (reader) sends `*_open` / `*_time`; the reader's
+Download sends `pub_download`. Visitor id = localStorage `mwr.vid`, visit = sessionStorage
+`mwr.sid`; `team` = a signed-in browser. OFF in dev, for `navigator.webdriver`, and with Do Not
+Track / Global Privacy Control. Batched; sent with sendBeacon as text/plain (no preflight).
+
+**Pipeline.** POST `https://gcmc-publications…workers.dev/v` (the publications Worker): validates,
+adds Cloudflare's country / region / city / lat-lon (rounded 0.1° ≈ 10 km; never the IP), inserts
+into Supabase `insight_events` with the anon key (Worker secrets SUPABASE_URL, SUPABASE_ANON_KEY).
+RLS: anon/authenticated may INSERT only; no SELECT. Reading = `insights_summary(p_from, p_to,
+p_app, p_team)` (security definer → jsonb: totals incl. returning / one-page / watch & read time,
+daily per app, countries, cities, referrers, devices, browsers, pages, videos, publications,
+weekday×hour, map places). Migrations 20261207020000 / 030000 (applied live).
+
+**The tab.** Settings → Insights (lazy-loaded `components/insights/InsightsPanel.tsx`): page switch
+(All / Dashboard / VideoView / PublicationView), period (7/30/90 days, 12 months, compared with the
+period before), include-the-team switch. Wide screens: no box — `DotMap` is a fixed layer across
+the content area behind the buttons (CSS mask fades the top and right), the stats sit on the
+right; the stage fills the window (no scrolling). `DotMap`: `lib/worldDots.ts` (generated dot grid,
+1.5°, ISO alpha-2 per dot, Natural Earth via world-atlas — script kept in the scratchpad only),
+drawn once to an off-screen canvas; drag pans + wraps (coast after release); pulses/hover on a
+second canvas. App colours validated with the dataviz validator (light #4F4FC8/#E61E2A/#D08C00,
+dark #7B86F2/#D41F2C/#C49410). Gotcha: an `sr-only` TABLE still lays out its rows — wrap it in a
+`div.sr-only`.

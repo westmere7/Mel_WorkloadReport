@@ -26,6 +26,25 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.30.0',
+    date: '2026-12-07',
+    title: 'Insights',
+    notes: [
+      {
+        kind: 'new',
+        text: 'Settings → Insights: who visits the dashboard, VideoView and PublicationView — on a big world map you can drag round, with visitors, visits, page views, time per visit, top countries, top videos / publications / pages and a daily trend, each compared with the period before. Look at all three together or one at a time.',
+      },
+      {
+        kind: 'new',
+        text: 'Anonymous view tracking on the live site: a random id per browser, city-level location (about 10 km) — no names or IP addresses. Browsers set to “do not track” aren’t counted; the team’s own visits can be left out.',
+      },
+      {
+        kind: 'improved',
+        text: 'PublicationView: the hovered cover grows a little, and the page title no longer flashes the default before loading.',
+      },
+    ],
+  },
+  {
     version: '0.29.2',
     date: '2026-12-07',
     notes: [

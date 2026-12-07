@@ -15,6 +15,13 @@
  *   PUT    /pdf/<slug>.pdf | /covers/<slug>.jpg   upload (size and type must match the pass)
  *   DELETE /pdf/<slug>.pdf | /covers/<slug>.jpg   remove
  *   GET    /?list                                 every file (for cleaning up unused ones)
+ *
+ * INSIGHTS (anonymous view tracking for the dashboard, VideoView and PublicationView):
+ *   POST /v   a JSON array of events (sent as text/plain, so no preflight). Each is checked,
+ *             given the visitor's rough location from Cloudflare (country, region, city,
+ *             lat/lon rounded to ~10 km — never the IP) and added to Supabase's insight_events
+ *             with the public anon key (insert-only for that role). Secrets: SUPABASE_URL,
+ *             SUPABASE_ANON_KEY.
  */
 
 const KEY = /^(manifest\.json|covers\/[a-z0-9-]+\.jpg|pdf\/[a-z0-9-]+\.pdf)$/
@@ -45,15 +52,74 @@ const CORS = {
   'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges, ETag, Content-Disposition',
 }
 
+// ── Insights ──
+const APPS = new Set(['dash', 'vv', 'pv'])
+const KINDS = new Set(['view', 'time', 'video_open', 'video_time', 'pub_open', 'pub_time', 'pub_download'])
+const DEVICES = new Set(['mobile', 'tablet', 'desktop'])
+const str = (v, n) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null)
+const id = (v) => (typeof v === 'string' && /^[A-Za-z0-9_-]{8,40}$/.test(v) ? v : null)
+const round1 = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v) * 10) / 10 : null)
+async function insights(request, env) {
+  const ok = new Response(null, { status: 204, headers: CORS })
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return ok
+  const body = await request.text()
+  if (body.length > 20000) return new Response('Too big', { status: 413, headers: CORS })
+  let list
+  try {
+    list = JSON.parse(body)
+  } catch {
+    return new Response('Bad JSON', { status: 400, headers: CORS })
+  }
+  if (!Array.isArray(list)) list = [list]
+  const cf = request.cf || {}
+  const where = {
+    country: str(cf.country, 2),
+    region: str(cf.region, 80),
+    city: str(cf.city, 80),
+    lat: round1(cf.latitude),
+    lon: round1(cf.longitude),
+  }
+  const rows = []
+  for (const e of list.slice(0, 25)) {
+    if (!e || typeof e !== 'object') continue
+    const visitor = id(e.visitor), session = id(e.session)
+    if (!visitor || !session || !APPS.has(e.app) || !KINDS.has(e.kind)) continue
+    const seconds = Number.isFinite(e.seconds) ? Math.max(0, Math.min(86400, Math.round(e.seconds))) : null
+    rows.push({
+      visitor,
+      session,
+      app: e.app,
+      kind: e.kind,
+      path: str(e.path, 200),
+      item: str(e.item, 200),
+      title: str(e.title, 200),
+      seconds,
+      referrer: str(e.referrer, 200),
+      device: DEVICES.has(e.device) ? e.device : null,
+      browser: str(e.browser, 40),
+      team: e.team === true,
+      ...where,
+    })
+  }
+  if (!rows.length) return ok
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/insight_events`, {
+    method: 'POST',
+    headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: `Bearer ${env.SUPABASE_ANON_KEY}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+    body: JSON.stringify(rows),
+  })
+  return res.ok ? ok : new Response('Not saved', { status: 502, headers: CORS })
+}
+
 /** A filename safe for Content-Disposition (letters, digits, space . _ -). */
 const safeName = (s) => (s || '').replace(/[^A-Za-z0-9 ._-]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)
 
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') {
-      return new Response(null, { headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET, HEAD, PUT, DELETE, OPTIONS', 'Access-Control-Max-Age': '86400' } })
+      return new Response(null, { headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET, HEAD, PUT, DELETE, POST, OPTIONS', 'Access-Control-Max-Age': '86400' } })
     }
     const url = new URL(request.url)
+    if (request.method === 'POST' && url.pathname === '/v') return insights(request, env)
     const key = decodeURIComponent(url.pathname.slice(1))
     const deny = (msg, status = 403) => new Response(msg, { status, headers: { ...CORS, 'Content-Type': 'text/plain' } })
 

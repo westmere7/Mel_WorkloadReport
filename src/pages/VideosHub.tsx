@@ -42,6 +42,7 @@ import { useAuth } from '../lib/auth'
 import { BrandDivider, HubLockup, HubWordmark, previewBrandVariant } from '../components/hub/HubBrand'
 import { loadYouTubeApi, ytPoster } from '../lib/youtube'
 import { deviceTheme, restoreAppTheme, showPageTheme, useTheme } from '../lib/theme'
+import { useItemInsights } from '../lib/insights'
 import { cx, formatDate } from '../lib/format'
 import { specsText } from '../components/VideoSpecs'
 import { SiteFooter } from '../components/SiteFooter'
@@ -199,6 +200,8 @@ export function VideosHubPage() {
   const [timeRange, setTimeRange] = useState<TimeKey | null>(null)
   const [span, setSpan] = useState(() => ({ from: isoDaysAgo(90), to: isoDay(new Date()) }))
   const [open, setOpen] = useState<HubVideo | null>(null)
+  // Insights: a video's full view (opens + seconds on screen).
+  useItemInsights('video', open)
   const [coverMuted, setCoverMuted] = useState(true)
   const [menuOpen, setMenuOpen] = useState(() => readLocal<string>(MENU_KEY, 'shown') !== 'hidden')
   const toggleMenu = () =>

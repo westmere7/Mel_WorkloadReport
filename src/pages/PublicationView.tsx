@@ -11,6 +11,7 @@ import { useAuth } from '../lib/auth'
 import { restoreAppTheme, showPageTheme, useTheme } from '../lib/theme'
 import { cx } from '../lib/format'
 import { DEFAULT_PUBLICATION_VIEW } from '../constants'
+import { useItemInsights } from '../lib/insights'
 import { allPublications, pubSize, pubUrl, type Publication } from '../lib/publications'
 
 /**
@@ -140,6 +141,7 @@ export function PublicationViewPage() {
   // The showcase (title · search · curved row) — or, while searching / in View all, the grid.
   const rowMode = mode === 'row' && !searching
   const reading = open && pubs ? pubs.find((p) => p.key === open.key) : undefined
+  useItemInsights('pub', reading)
 
   const onHover = useCallback((p: Publication | null) => setHovered(p), [])
   const onOpen = useCallback((p: Publication) => setOpen({ key: p.key, variant: 0 }), [])
@@ -253,7 +255,7 @@ export function PublicationViewPage() {
                     </button>
                   </div>
                 </div>
-              ) : (
+              ) : loading ? null /* the saved title isn't here yet: show nothing rather than the built-in default */ : (
                 <div key={head ? hovered!.key : 'page'} className="hub-fade-in group/head relative">
                   {head?.meta && <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.16em] text-faint">{head.meta}</p>}
                   <h1

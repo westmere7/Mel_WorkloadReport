@@ -10,6 +10,7 @@ import { useAuth } from '../../lib/auth'
 import { DEFAULT_PUBLICATION_VIEW } from '../../constants'
 import { cx, formatDate } from '../../lib/format'
 import { labelFromUrl, linkHost } from '../../lib/links'
+import { trackDownload } from '../../lib/insights'
 import { pubDownloadUrl, pubSize, pubUrl, type Publication } from '../../lib/publications'
 
 /** Phones and tablets: an embedded PDF is unreliable there — show the cover and open the PDF instead. */
@@ -167,7 +168,7 @@ export function PublicationReader({ pub, initialVariant = 0, onClose }: { pub: P
 
           {/* 5 · Get it. */}
           <div className="mt-auto flex flex-wrap gap-2">
-            <a href={download} className="inline-flex h-10 items-center gap-2 rounded-full bg-rmit-red px-5 text-sm font-bold text-white shadow-md shadow-rmit-red/25 transition hover:bg-rmit-red/90">
+            <a href={download} onClick={() => trackDownload(pub.key, pub.title)} className="inline-flex h-10 items-center gap-2 rounded-full bg-rmit-red px-5 text-sm font-bold text-white shadow-md shadow-rmit-red/25 transition hover:bg-rmit-red/90">
               <Download className="h-4 w-4" /> Download PDF
             </a>
             {canEditThis ? (

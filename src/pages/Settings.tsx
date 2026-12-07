@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, Archive, ArrowRightLeft, BookOpen, CalendarDays, Check, Clapperboard, LayoutDashboard, ChevronDown, Download, ExternalLink, Loader2, Lock, Pencil, Plus, RotateCcw, Settings2, Tag, Timer, Trash2, Users, X } from 'lucide-react'
+import { Activity, AlertTriangle, Archive, ArrowRightLeft, BookOpen, CalendarDays, Check, Clapperboard, LayoutDashboard, ChevronDown, Download, ExternalLink, Loader2, Lock, Pencil, Plus, RotateCcw, Settings2, Tag, Timer, Trash2, Users, X } from 'lucide-react'
 import { Card, CardHeader } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
 import { Modal } from '../components/ui/Modal'
@@ -34,6 +34,8 @@ import { useScrollFade } from '../lib/useScrollFade'
 import { useHeaderSlots } from '../components/Layout'
 import { VideoViewPrefs } from '../components/VideoViewPrefs'
 import { PublicationPrefs } from '../components/pub/PublicationSettings'
+// Insights (charts + the world map) load only when their tab is opened.
+const InsightsPanel = lazy(() => import('../components/insights/InsightsPanel'))
 import type { LucideIcon } from 'lucide-react'
 import type { AppSettings, FunctionConfig, HolidayScope, Size } from '../types'
 
@@ -96,7 +98,7 @@ export function SettingsPage() {
   return (
     <div className="space-y-5">
       {/* Settings by area — one tab each (the choice is remembered; deep links pick their tab). */}
-      <div role="tablist" aria-label="Settings area" className="inline-flex items-center gap-0.5 rounded-xl bg-card p-1 shadow-soft">
+      <div role="tablist" aria-label="Settings area" className="relative z-10 inline-flex items-center gap-0.5 rounded-xl bg-card p-1 shadow-soft">
         {SETTINGS_TABS.map((t) => (
           <button
             key={t.key}
@@ -204,6 +206,11 @@ export function SettingsPage() {
       {tab === 'calendar' && <HolidaysCard />}
       {tab === 'videos' && <VideosHubSection />}
       {tab === 'publications' && <PublicationsSection />}
+      {tab === 'insights' && (
+        <Suspense fallback={<p className="py-16 text-center text-sm text-muted">Loading insights…</p>}>
+          <InsightsPanel />
+        </Suspense>
+      )}
 
     </div>
   )
@@ -940,16 +947,17 @@ const SCOPE_LABEL: Record<HolidayScope, string> = { all: 'Whole team', melbourne
  * shutdown — layered over the built-in public holidays on the Calendar page. Any
  * day or run of days, for the whole team or one location.
  */
-type SettingsTab = 'dashboard' | 'calendar' | 'videos' | 'publications'
+type SettingsTab = 'dashboard' | 'calendar' | 'videos' | 'publications' | 'insights'
 const SETTINGS_TABS: { key: SettingsTab; label: string; icon: LucideIcon }[] = [
   { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { key: 'calendar', label: 'Calendar', icon: CalendarDays },
   { key: 'videos', label: 'VideoView', icon: Clapperboard },
   { key: 'publications', label: 'PublicationView', icon: BookOpen },
+  { key: 'insights', label: 'Insights', icon: Activity },
 ]
 const SETTINGS_TAB_KEY = 'mwr.settings.tab'
 /** Which tab a deep link (#hash) belongs to. */
-const HASH_TAB: Record<string, SettingsTab> = { '#videos-hub': 'videos', '#publications': 'publications', '#holidays': 'calendar', '#chart-groups': 'dashboard' }
+const HASH_TAB: Record<string, SettingsTab> = { '#videos-hub': 'videos', '#publications': 'publications', '#insights': 'insights', '#holidays': 'calendar', '#chart-groups': 'dashboard' }
 
 /** The open Settings tab: a deep link's tab, else the last one used (per browser). */
 function useSettingsTab(): [SettingsTab, (t: SettingsTab) => void] {

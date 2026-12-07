@@ -184,7 +184,7 @@ export const BookRow = memo(function BookRow({
             role="listitem"
             data-pub={i % n}
             onPointerEnter={() => onHover(p)}
-            className="absolute left-1/2 top-1/2 will-change-transform"
+            className="group absolute left-1/2 top-1/2 will-change-transform"
             style={{ width: cardW, height: cardH, marginTop: -cardH / 2, marginLeft: -cardW / 2, transform: `translate3d(${(i - count / 2) * stride}px,0,0)` }}
           >
             <img
@@ -193,7 +193,8 @@ export const BookRow = memo(function BookRow({
               draggable={false}
               loading={i < n ? 'eager' : 'lazy'}
               decoding="async"
-              className="h-full w-full rounded-2xl object-cover shadow-[0_18px_40px_-12px_rgba(0,0,0,0.35)] ring-1 ring-black/5 dark:ring-white/10"
+              // The hovered cover grows a little (mouse only — no sticky hover on touch screens).
+              className="h-full w-full rounded-2xl object-cover shadow-[0_18px_40px_-12px_rgba(0,0,0,0.35)] ring-1 ring-black/5 transition-[transform,box-shadow] duration-300 ease-out dark:ring-white/10 [@media(hover:hover)]:group-hover:scale-[1.05] [@media(hover:hover)]:group-hover:shadow-[0_26px_50px_-14px_rgba(0,0,0,0.45)]"
             />
           </div>
         )
