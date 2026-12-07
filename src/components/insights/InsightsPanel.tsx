@@ -8,7 +8,7 @@ import { TrendDelta } from '../ui/TrendDelta'
 import { DotMap, MAP_THEME, regionName, type MapCountry, type MapPlace } from './DotMap'
 
 /**
- * Settings → Insights: who looks at the dashboard, VideoView and PublicationView, and from
+ * Settings → Insights: who looks at the dashboard, VideoView and PublicationShelf, and from
  * where — on ONE screen: the world map fills the card and runs on under the numbers, which
  * sit on its faded right edge. Pick a page (or All) and a period above it.
  * Data: anonymous events (lib/insights.ts) summarised by the database's insights_summary().
@@ -43,7 +43,7 @@ const RANGES = [
   { key: 90, label: '90 days' },
   { key: 365, label: '12 months' },
 ] as const
-const APP_NAME: Record<AppKey, string> = { dash: 'Dashboard', vv: 'VideoView', pv: 'PublicationView' }
+const APP_NAME: Record<AppKey, string> = { dash: 'Dashboard', vv: 'VideoView', pv: 'PublicationShelf' }
 const APP_ORDER: AppKey[] = ['dash', 'vv', 'pv']
 /** Categorical colours, one per page — validated (colour-blind separation + contrast) per theme. */
 const APP_COLOR: Record<'light' | 'dark', Record<AppKey, string>> = {

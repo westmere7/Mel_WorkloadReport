@@ -19,7 +19,7 @@ export function previewBrandVariant(): BrandVariant {
 }
 
 /** The words beside the logo, in the chosen treatment. */
-export function HubWordmark({ variant, size = 'md', name = 'VideoView' }: { variant: BrandVariant; size?: 'md' | 'lg'; /** The hub's name under GCMC (VideoView, PublicationView). */ name?: string }) {
+export function HubWordmark({ variant, size = 'md', name = 'VideoView' }: { variant: BrandVariant; size?: 'md' | 'lg'; /** The hub's name under GCMC (VideoView, PublicationShelf). */ name?: string }) {
   useEffect(() => {
     if (variant === 'current' || document.getElementById('hub-brand-fonts')) return
     const l = document.createElement('link')

@@ -193,14 +193,14 @@ export interface AssetLine {
   imageIds: string[]
   /** Demo videos, by YouTube / Vimeo link. */
   videos: ShowcaseVideo[]
-  /** PDFs (PublicationView): the line IS a publication and each PDF one of its language
+  /** PDFs (PublicationShelf): the line IS a publication and each PDF one of its language
    *  versions — the first is the default. Files live in Cloudflare R2 (workers/publications). */
   publications?: PublicationFile[]
   /** The publication's details, when the line has PDFs. */
   publication?: PublicationInfo
 }
 
-/** A publication added straight to PublicationView (not on any task). */
+/** A publication added straight to PublicationShelf (not on any task). */
 export interface StandalonePublication {
   id: string
   title: string
@@ -239,7 +239,7 @@ export interface PublicationInfo {
   audience?: string
   /** Languages that exist in the FA folder but aren't uploaded here. */
   otherLanguages?: string[]
-  /** PublicationView categories (ids). */
+  /** PublicationShelf categories (ids). */
   categories?: string[]
 }
 
@@ -423,13 +423,13 @@ export interface AppSettings {
   videoHub: VideoHubPrefs
   /** Videos added straight to the hub (not on a task) — the hub's own Settings. */
   hubVideos: StandaloneVideo[]
-  /** Publications added straight to PublicationView (not on a task) — its own Settings. */
+  /** Publications added straight to PublicationShelf (not on a task) — its own Settings. */
   publications: StandalonePublication[]
-  /** PublicationView's title, description and categories (its Settings). */
+  /** PublicationShelf's title, description and categories (its Settings). */
   publicationView: PublicationViewPrefs
 }
 
-/** PublicationView's own settings. */
+/** PublicationShelf's own settings. */
 export interface PublicationViewPrefs {
   /** The big heading on the page ('' = the default). */
   title: string

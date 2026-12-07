@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.30.1',
+    date: '2026-12-07',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'PublicationView is now called PublicationShelf (same address, /publications — links already shared still work).',
+      },
+    ],
+  },
+  {
     version: '0.30.0',
     date: '2026-12-07',
     title: 'Insights',

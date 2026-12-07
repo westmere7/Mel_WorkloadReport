@@ -69,7 +69,7 @@ export function normalizeLinks(raw: unknown): TaskLinks {
           faUrl: typeof l.faUrl === 'string' ? l.faUrl : '',
           imageIds: Array.isArray(l.imageIds) ? l.imageIds.filter((x): x is string => typeof x === 'string') : [],
           videos: Array.isArray(l.videos) ? l.videos.filter(isVideo) : [],
-          // PDFs (PublicationView) — kept, or a save would drop them.
+          // PDFs (PublicationShelf) — kept, or a save would drop them.
           ...(Array.isArray(l.publications) && l.publications.some(isPubFile) ? { publications: l.publications.filter(isPubFile).map(cleanPubFile) } : {}),
           ...(cleanPubInfo(l.publication) ? { publication: cleanPubInfo(l.publication) } : {}),
         }))

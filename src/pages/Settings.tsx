@@ -78,7 +78,7 @@ export function SettingsPage() {
   // The build's version + what's new sit in the page header, the same on every tab.
   const setHeaderSlots = useHeaderSlots()
   useEffect(() => {
-    // Help (the manual) lives here now — the sidebar's book is PublicationView.
+    // Help (the manual) lives here now — the sidebar's book is PublicationShelf.
     setHeaderSlots({
       right: (
         <span className="flex items-center gap-2">
@@ -952,7 +952,7 @@ const SETTINGS_TABS: { key: SettingsTab; label: string; icon: LucideIcon }[] = [
   { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { key: 'calendar', label: 'Calendar', icon: CalendarDays },
   { key: 'videos', label: 'VideoView', icon: Clapperboard },
-  { key: 'publications', label: 'PublicationView', icon: BookOpen },
+  { key: 'publications', label: 'PublicationShelf', icon: BookOpen },
   { key: 'insights', label: 'Insights', icon: Activity },
 ]
 const SETTINGS_TAB_KEY = 'mwr.settings.tab'
@@ -1007,12 +1007,12 @@ function VideosHubSection() {
   )
 }
 
-/** Settings → PublicationView: the same settings as PublicationView's own Settings page. */
+/** Settings → PublicationShelf: the same settings as PublicationShelf's own Settings page. */
 function PublicationsSection() {
   return (
     <CollapsibleSection
-      title="PublicationView"
-      subtitle="GCMC PublicationView’s title and description, its categories, every publication (add one here, or on a task’s Assets) and file storage."
+      title="PublicationShelf"
+      subtitle="GCMC PublicationShelf’s title and description, its categories, every publication (add one here, or on a task’s Assets) and file storage."
       storageKey="mwr.settings.publicationsOpen"
       initialOpenHash="#publications"
       icon={BookOpen}

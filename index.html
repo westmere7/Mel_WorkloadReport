@@ -26,7 +26,7 @@
         try {
           var p = location.pathname
           // Each part keeps its own theme: VideoView (dark until chosen, or its Settings default),
-          // PublicationView (light until chosen) and the dashboard (the device's until chosen).
+          // PublicationShelf (light until chosen) and the dashboard (the device's until chosen).
           var k = p.indexOf('/videos') === 0 ? 'mwr.theme.videos' : p.indexOf('/publications') === 0 ? 'mwr.theme.publications' : 'mwr.theme'
           var t = localStorage.getItem(k)
           if (!t && k === 'mwr.theme.videos') t = localStorage.getItem('mwr.hub.defaultTheme') || 'dark'

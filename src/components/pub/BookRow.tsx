@@ -2,7 +2,7 @@ import { memo, useEffect, useRef } from 'react'
 import { pubUrl, type Publication } from '../../lib/publications'
 
 /**
- * PublicationView's showcase row: covers on a curve WRAPPED AROUND THE VIEWER — the inside of a
+ * PublicationShelf's showcase row: covers on a curve WRAPPED AROUND THE VIEWER — the inside of a
  * cylinder whose axis is the camera. Every cover is the same distance away and turned to face
  * the camera, evenly spaced along the curve (so the gaps are all the same); on screen the side
  * ones come out larger and angled. It drifts on its own while idle, follows a drag 1:1 (mouse or

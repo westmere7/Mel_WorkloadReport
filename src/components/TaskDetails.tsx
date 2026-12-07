@@ -283,7 +283,7 @@ export function TaskDetails({
                 <FoldButton open onClick={() => toggleFold(l.id)} />
                 {(l.imageIds.length > 0 || l.videos.length > 0 || (l.publications?.length ?? 0) > 0) && (
                   <div className="flex w-full flex-wrap gap-1.5">
-                    {/* PDFs (PublicationView): their covers, each opening the PDF. */}
+                    {/* PDFs (PublicationShelf): their covers, each opening the PDF. */}
                     {(l.publications ?? []).map((p) => (
                       <a
                         key={p.id}

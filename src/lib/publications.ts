@@ -1,7 +1,7 @@
 import type { AssetLine, PublicationFile, PublicationInfo, StandalonePublication, Task } from '../types'
 
 // ─────────────────────────────────────────────────────────────────────────────
-// PublicationView's files live in Cloudflare R2 (the RMIT account), served by the read-only
+// PublicationShelf's files live in Cloudflare R2 (the RMIT account), served by the read-only
 // Worker in workers/publications. A publication is an asset line with PDFs (each a language
 // version) — or, for now, an entry in the bucket's manifest.json that's on no task.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -27,7 +27,7 @@ export interface Publication {
   info: PublicationInfo
   faUrl: string
   variants: PublicationFile[]
-  /** The task it's on (none = added straight to PublicationView). */
+  /** The task it's on (none = added straight to PublicationShelf). */
   task?: { id: string; name: string }
 }
 
@@ -56,11 +56,11 @@ export function publicationsFromTasks(tasks: Task[]): Publication[] {
   return out
 }
 
-/** Publications added straight to PublicationView (its Settings). */
+/** Publications added straight to PublicationShelf (its Settings). */
 export const publicationsFromSettings = (list: StandalonePublication[]): Publication[] =>
   list.map((p) => ({ key: `pv:${p.id}`, title: p.title, info: p.info, faUrl: p.faUrl, variants: p.variants }))
 
-/** Everything PublicationView shows: tasks' and its own — newest year first, undated last. */
+/** Everything PublicationShelf shows: tasks' and its own — newest year first, undated last. */
 export function allPublications(tasks: Task[], standalone: StandalonePublication[]): Publication[] {
   return [...publicationsFromTasks(tasks), ...publicationsFromSettings(standalone)].sort(
     (a, b) => (b.info.year ?? 0) - (a.info.year ?? 0) || a.title.localeCompare(b.title),

@@ -3,7 +3,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 export type Theme = 'light' | 'dark'
 
 // Each part of the app remembers its own light / dark choice: the dashboard, VideoView
-// (dark until chosen) and PublicationView (light until chosen). The index.html boot
+// (dark until chosen) and PublicationShelf (light until chosen). The index.html boot
 // scripts use the same keys.
 const APP_KEY = 'mwr.theme'
 const storageKey = () => {
@@ -60,7 +60,7 @@ export function showPageTheme(fallback: Theme) {
   showTheme(t === 'dark' || t === 'light' ? t : fallback)
 }
 
-/** Leaving VideoView / PublicationView in the same tab: put the dashboard's own theme back. */
+/** Leaving VideoView / PublicationShelf in the same tab: put the dashboard's own theme back. */
 export function restoreAppTheme() {
   let t: string | null = null
   try {

@@ -3,14 +3,14 @@ import { useLocation } from 'react-router-dom'
 import { PUBLICATIONS_URL } from './publications'
 
 /**
- * INSIGHTS — anonymous view tracking for the dashboard, VideoView and PublicationView.
+ * INSIGHTS — anonymous view tracking for the dashboard, VideoView and PublicationShelf.
  *
  * What's sent (to the publications Worker's POST /v, which adds a rough location from
  * Cloudflare — country, region, city, ~10 km — and stores it in Supabase's insight_events):
  *   view          a page was opened (path, where the visit came from, device, browser)
  *   time          seconds a page was actually on screen (only while the tab is visible)
  *   video_open / video_time     a video's full view in VideoView, and seconds open
- *   pub_open / pub_time / pub_download   a publication's reader in PublicationView, seconds, downloads
+ *   pub_open / pub_time / pub_download   a publication's reader in PublicationShelf, seconds, downloads
  * Visitors are a random id kept in this browser; a visit = one tab session. No names, no IP.
  * `team` marks events from a signed-in browser, so the team's own use can be left out.
  *

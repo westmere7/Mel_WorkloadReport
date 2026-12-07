@@ -508,7 +508,7 @@ export function normalizePublicationView(raw: unknown): PublicationViewPrefs {
   }
 }
 
-/** Coerce a stored `publications` value (PublicationView's own): entries with at least one PDF. */
+/** Coerce a stored `publications` value (PublicationShelf's own): entries with at least one PDF. */
 export function normalizeStandalonePublications(raw: unknown): StandalonePublication[] {
   if (!Array.isArray(raw)) return []
   const out: StandalonePublication[] = []

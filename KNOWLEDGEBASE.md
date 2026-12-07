@@ -1775,3 +1775,9 @@ drawn once to an off-screen canvas; drag pans + wraps (coast after release); pul
 second canvas. App colours validated with the dataviz validator (light #4F4FC8/#E61E2A/#D08C00,
 dark #7B86F2/#D41F2C/#C49410). Gotcha: an `sr-only` TABLE still lays out its rows — wrap it in a
 `div.sr-only`.
+
+**v0.30.1 — renamed PublicationView → PublicationShelf** (everything people see, plus comments).
+Unchanged on purpose: the address `/publications`, code names (`PublicationViewPage`,
+`PublicationViewPrefs`, `settings.publicationView` / column `publication_view`, the file
+`pages/PublicationView.tsx`), storage keys, the Worker / bucket names, and past changelog entries.
+Sections 33–36 above still say "PublicationView" — same thing.

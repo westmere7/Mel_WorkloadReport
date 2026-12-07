@@ -14,13 +14,13 @@ import { allPublications, pubSize, pubUrl, type Publication } from '../../lib/pu
 import { NeedsPasswordError, deleteFile, listFiles } from '../../lib/pubUpload'
 import type { PublicationFile, PublicationInfo, PublicationViewPrefs, StandalonePublication } from '../../types'
 
-/** The panels' look: cards on PublicationView's own Settings page, soft blocks inside the dashboard's Settings. */
+/** The panels' look: cards on PublicationShelf's own Settings page, soft blocks inside the dashboard's Settings. */
 const PanelClass = createContext('rounded-2xl bg-card ring-1 ring-line')
 const usePanel = () => useContext(PanelClass)
 
 /**
- * PublicationView Settings page (/publications/settings, signed in): its own top bar + the
- * settings themselves (`PublicationPrefs`, also shown in the dashboard's Settings → PublicationView).
+ * PublicationShelf Settings page (/publications/settings, signed in): its own top bar + the
+ * settings themselves (`PublicationPrefs`, also shown in the dashboard's Settings → PublicationShelf).
  */
 export function PublicationSettings() {
   const [brand] = useState(previewBrandVariant)
@@ -28,14 +28,14 @@ export function PublicationSettings() {
     <div className="min-h-screen bg-surface text-ink">
       <header className="mx-auto flex w-full max-w-6xl items-center gap-4 px-5 pt-6 sm:px-10 sm:pt-8">
         <Link to="/" title="GCMC Dashboard" className="transition hover:opacity-80">
-          <HubLockup variant={brand} name="PublicationView" className="[&_img]:h-9" />
+          <HubLockup variant={brand} name="PublicationShelf" className="[&_img]:h-9" />
         </Link>
         <Link to="/publications" className="ml-auto inline-flex items-center gap-1.5 text-sm font-semibold text-muted transition hover:text-ink">
-          <ArrowLeft className="h-4 w-4" /> Back to PublicationView
+          <ArrowLeft className="h-4 w-4" /> Back to PublicationShelf
         </Link>
       </header>
       <main className="mx-auto w-full max-w-6xl px-5 pb-16 pt-8 sm:px-10">
-        <h1 className="font-display text-[2rem] font-bold leading-tight">PublicationView settings</h1>
+        <h1 className="font-display text-[2rem] font-bold leading-tight">PublicationShelf settings</h1>
         <p className="mb-8 mt-1.5 text-sm text-muted">The page’s title and categories, every publication, and storage. Publications on tasks are edited on their task.</p>
         <PublicationPrefs />
       </main>
@@ -44,7 +44,7 @@ export function PublicationSettings() {
 }
 
 /**
- * PublicationView's settings: the page's title, description and categories; every publication
+ * PublicationShelf's settings: the page's title, description and categories; every publication
  * (a task's are edited on the task; ones added here, here); and storage clean-up (files in
  * Cloudflare that nothing uses any more). `embedded` = inside the dashboard's Settings.
  */
@@ -242,7 +242,7 @@ function CategoriesEditor({ categories, onChange }: { categories: { id: string; 
   )
 }
 
-/** Add / edit a publication added straight to PublicationView. */
+/** Add / edit a publication added straight to PublicationShelf. */
 export function PublicationForm({
   initial,
   categories,
@@ -365,7 +365,7 @@ export function PublicationForm({
           }}
           className="btn-primary px-4 py-2 text-sm disabled:opacity-40"
         >
-          {saving ? 'Saving…' : initial ? 'Save changes' : 'Add to PublicationView'}
+          {saving ? 'Saving…' : initial ? 'Save changes' : 'Add to PublicationShelf'}
         </button>
       </div>
     </div>
@@ -382,7 +382,7 @@ function RemoveDialog({ pub, onClose, onRemoved }: { pub: StandalonePublication 
       {pub && (
         <div className="space-y-4">
           <p className="text-sm text-muted">
-            Take <b className="font-semibold text-ink">{pub.title}</b> off PublicationView and delete its {pub.variants.length} PDF{pub.variants.length === 1 ? '' : 's'} from storage? This can’t be undone.
+            Take <b className="font-semibold text-ink">{pub.title}</b> off PublicationShelf and delete its {pub.variants.length} PDF{pub.variants.length === 1 ? '' : 's'} from storage? This can’t be undone.
           </p>
           {error && <p className="text-xs font-medium text-rmit-red">{error}</p>}
           <div className="flex justify-end gap-2">

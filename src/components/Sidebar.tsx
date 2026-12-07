@@ -34,7 +34,7 @@ interface NavItem {
   to: string
   label: string
   icon: LucideIcon
-  /** Opens in a new tab (the public showcases: VideoView, PublicationView). */
+  /** Opens in a new tab (the public showcases: VideoView, PublicationShelf). */
   newTab?: boolean
   /** A shorter label for the phone tab bar. */
   short?: string
@@ -45,7 +45,7 @@ const NAV: NavItem[] = [
   { to: '/tasks', label: 'Task List', icon: List },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays },
   { to: '/videos', label: 'VideoView', icon: Clapperboard, newTab: true },
-  { to: '/publications', label: 'PublicationView', icon: BookOpen, newTab: true, short: 'Publications' },
+  { to: '/publications', label: 'PublicationShelf', icon: BookOpen, newTab: true, short: 'Publications' },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
 

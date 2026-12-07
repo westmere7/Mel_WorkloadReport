@@ -332,7 +332,7 @@ function LineCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const [videoOpen, setVideoOpen] = useState(false)
-  // PDFs (PublicationView): the panel shows once the line has one, or "PDF" is pressed.
+  // PDFs (PublicationShelf): the panel shows once the line has one, or "PDF" is pressed.
   const [pdfOpen, setPdfOpen] = useState(false)
   const [vUrl, setVUrl] = useState('')
   const vRef = useRef<HTMLInputElement>(null)
@@ -470,7 +470,7 @@ function LineCard({
           type="button"
           disabled={pdfOpen || (line.publications?.length ?? 0) > 0}
           onClick={() => setPdfOpen(true)}
-          title="Add a PDF — this line becomes a publication on PublicationView"
+          title="Add a PDF — this line becomes a publication on PublicationShelf"
           className={demoBtn}
         >
           <FileText className="h-4 w-4" />
@@ -565,7 +565,7 @@ function LineCard({
         </div>
       )}
 
-      {/* PDFs: this line is a publication (PublicationView) — its language versions and details. */}
+      {/* PDFs: this line is a publication (PublicationShelf) — its language versions and details. */}
       {((line.publications?.length ?? 0) > 0 || pdfOpen) && <PublicationPanel line={line} update={update} onEmpty={() => setPdfOpen(false)} />}
 
       {videoOpen && (
@@ -647,7 +647,7 @@ function LineCard({
 }
 
 /**
- * A line's PDFs (PublicationView): one publication, each PDF a language version — the first
+ * A line's PDFs (PublicationShelf): one publication, each PDF a language version — the first
  * is the default. Edit the languages, the order, and the publication's details; remove a PDF.
  * (Adding PDFs comes with uploads.)
  */
@@ -670,7 +670,7 @@ function PublicationPanel({ line, update, onEmpty }: { line: AssetLine; update: 
   const [langs, setLangs] = useState((info.otherLanguages ?? []).join(', '))
   useEffect(() => setLangs((info.otherLanguages ?? []).join(', ')), [line.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const field = 'h-9 w-full rounded-lg border border-line bg-card px-2.5 text-sm text-ink outline-none placeholder:text-faint focus:border-ink/40'
-  // PublicationView's categories (its Settings).
+  // PublicationShelf's categories (its Settings).
   const { settings } = useStore()
   const cats = settings.publicationView?.categories ?? []
 
@@ -737,7 +737,7 @@ function PublicationPanel({ line, update, onEmpty }: { line: AssetLine; update: 
           value={info.description ?? ''}
           onChange={(e) => setInfo({ description: e.target.value })}
           rows={2}
-          placeholder="A line or two about it (shown on PublicationView)"
+          placeholder="A line or two about it (shown on PublicationShelf)"
           aria-label="Publication description"
           className="w-full resize-y rounded-lg border border-line bg-card px-2.5 py-2 text-sm text-ink outline-none placeholder:text-faint focus:border-ink/40 sm:col-span-2"
         />

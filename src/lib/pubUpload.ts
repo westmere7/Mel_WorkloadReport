@@ -3,7 +3,7 @@ import { PUBLICATIONS_URL } from './publications'
 import type { PublicationFile } from '../types'
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Uploading PublicationView's PDFs. The Cloudflare Worker (workers/publications) only takes a
+// Uploading PublicationShelf's PDFs. The Cloudflare Worker (workers/publications) only takes a
 // write that carries a PASS from the Supabase function `publication-upload`; the function gives
 // passes to a signed-in team member — proven once with their password, which buys a 30-day
 // upload token (made at sign-in, or asked for the first time someone uploads).

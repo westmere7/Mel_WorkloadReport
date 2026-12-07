@@ -17,7 +17,7 @@ import { pubDownloadUrl, pubSize, pubUrl, type Publication } from '../../lib/pub
 const TOUCH = typeof window !== 'undefined' && !!window.matchMedia?.('(hover: none), (pointer: coarse)').matches
 
 /**
- * PublicationView's READER — one publication, as large as the screen allows, with its details
+ * PublicationShelf's READER — one publication, as large as the screen allows, with its details
  * beside it (like VideoView's full view): the PDF (the browser's own viewer, loading page by
  * page), the language versions, the facts, the task it's on, the FA folder, and Download.
  */
@@ -30,7 +30,7 @@ export function PublicationReader({ pub, initialVariant = 0, onClose }: { pub: P
   const { canEdit } = useAuth()
   const { settings, saveSettings } = useStore()
   // Signed in: edit it where it lives — a task's publication on the task (its Assets), one added
-  // in PublicationView in its form (like VideoView's edit).
+  // in PublicationShelf in its form (like VideoView's edit).
   const own = pub.task ? undefined : (settings.publications ?? []).find((o) => `pv:${o.id}` === pub.key)
   const canEditThis = canEdit && (!!pub.task || !!own)
   const v = pub.variants[i] ?? pub.variants[0]
@@ -90,7 +90,7 @@ export function PublicationReader({ pub, initialVariant = 0, onClose }: { pub: P
         <aside className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-6 pb-6 lg:w-[420px] lg:flex-none lg:px-10 lg:pb-8">
           {/* Header: lockup + close (sticky, so close never scrolls away on a phone). */}
           <div className="sticky top-0 z-10 -mx-6 flex items-center gap-3 bg-card px-6 pb-1 pt-5 lg:-mx-10 lg:px-10 lg:pt-8">
-            <HubLockup variant={brand} name="PublicationView" className="h-9 min-w-0" />
+            <HubLockup variant={brand} name="PublicationShelf" className="h-9 min-w-0" />
             <button type="button" onClick={onClose} aria-label="Close" className="ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-subtle text-muted transition hover:text-ink">
               <X className="h-5 w-5" />
             </button>

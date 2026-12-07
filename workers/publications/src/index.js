@@ -1,5 +1,5 @@
 /**
- * GCMC PublicationView — the file server (read only).
+ * GCMC PublicationShelf — the file server (read only).
  *
  * Serves from the R2 bucket (binding PUBS):
  *   /manifest.json          the list of publications and their language variants
@@ -16,7 +16,7 @@
  *   DELETE /pdf/<slug>.pdf | /covers/<slug>.jpg   remove
  *   GET    /?list                                 every file (for cleaning up unused ones)
  *
- * INSIGHTS (anonymous view tracking for the dashboard, VideoView and PublicationView):
+ * INSIGHTS (anonymous view tracking for the dashboard, VideoView and PublicationShelf):
  *   POST /v   a JSON array of events (sent as text/plain, so no preflight). Each is checked,
  *             given the visitor's rough location from Cloudflare (country, region, city,
  *             lat/lon rounded to ~10 km — never the IP) and added to Supabase's insight_events

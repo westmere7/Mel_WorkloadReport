@@ -1,4 +1,4 @@
-# GCMC PublicationView's file server: a read-only Worker in front of the R2 bucket.
+# GCMC PublicationShelf's file server: a read-only Worker in front of the R2 bucket.
 # Deploy (RMIT Cloudflare account):  npx wrangler deploy  (from this folder)
 name = "gcmc-publications"
 main = "src/index.js"

@@ -15,7 +15,7 @@ import { useItemInsights } from '../lib/insights'
 import { allPublications, pubSize, pubUrl, type Publication } from '../lib/publications'
 
 /**
- * GCMC PublicationView — the team's publications (PDFs).
+ * GCMC PublicationShelf — the team's publications (PDFs).
  *
  * Desktop: the categories across the top, a big title + description, and a curved row of
  * covers that drifts on its own (drag it; hover a cover and the title becomes that
@@ -107,14 +107,14 @@ export function PublicationViewPage() {
     return () => window.removeEventListener('keydown', on)
   }, [])
 
-  // Its own theme: light by default; anyone can switch (remembered for PublicationView only).
+  // Its own theme: light by default; anyone can switch (remembered for PublicationShelf only).
   useEffect(() => {
     showPageTheme('light')
     return () => restoreAppTheme()
   }, [])
   useEffect(() => {
     const prev = document.title
-    document.title = 'GCMC PublicationView'
+    document.title = 'GCMC PublicationShelf'
     return () => {
       document.title = prev
     }
@@ -180,7 +180,7 @@ export function PublicationViewPage() {
           page's true centre, above the title. Narrower: logo · search · icons, categories centred below. */}
       <header className="mx-auto flex w-full max-w-[96rem] flex-wrap items-center gap-x-6 gap-y-3 px-5 pt-5 sm:px-10 sm:pt-7 xl:grid xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         <Link to="/" title="GCMC Dashboard" className="order-1 shrink-0 transition hover:opacity-80 xl:order-none xl:justify-self-start">
-          <HubLockup variant={brand} name="PublicationView" className="[&_img]:h-8 sm:[&_img]:h-9" />
+          <HubLockup variant={brand} name="PublicationShelf" className="[&_img]:h-8 sm:[&_img]:h-9" />
         </Link>
         <nav
           aria-label="Categories"
@@ -203,7 +203,7 @@ export function PublicationViewPage() {
             <Link
               to="/publications/settings"
               title="Settings"
-              aria-label="PublicationView settings"
+              aria-label="PublicationShelf settings"
               className="flex h-10 w-10 items-center justify-center rounded-full text-muted transition hover:bg-card hover:text-ink"
             >
               <SettingsIcon className="h-[18px] w-[18px]" />
@@ -435,9 +435,9 @@ function GridCard({ p, categories, onOpen }: { p: Publication; categories: { id:
 function SignInFirst() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-surface px-6 text-center text-ink">
-      <p className="text-lg font-semibold">Sign in to manage PublicationView.</p>
+      <p className="text-lg font-semibold">Sign in to manage PublicationShelf.</p>
       <Link to="/publications" className="text-sm font-semibold text-muted underline underline-offset-4 hover:text-ink">
-        Back to PublicationView
+        Back to PublicationShelf
       </Link>
     </div>
   )
