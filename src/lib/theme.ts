@@ -2,7 +2,14 @@ import { useCallback, useSyncExternalStore } from 'react'
 
 export type Theme = 'light' | 'dark'
 
-const STORAGE_KEY = 'mwr.theme'
+// Each part of the app remembers its own light / dark choice: the dashboard, VideoView
+// (dark until chosen) and PublicationView (light until chosen). The index.html boot
+// scripts use the same keys.
+const APP_KEY = 'mwr.theme'
+const storageKey = () => {
+  const p = typeof location !== 'undefined' ? location.pathname : '/'
+  return p.startsWith('/videos') ? 'mwr.theme.videos' : p.startsWith('/publications') ? 'mwr.theme.publications' : APP_KEY
+}
 const listeners = new Set<() => void>()
 
 function snapshot(): Theme {
@@ -17,17 +24,17 @@ function subscribe(cb: () => void) {
 function apply(next: Theme) {
   document.documentElement.classList.toggle('dark', next === 'dark')
   try {
-    localStorage.setItem(STORAGE_KEY, next)
+    localStorage.setItem(storageKey(), next)
   } catch {
     /* ignore storage errors */
   }
   listeners.forEach((l) => l())
 }
 
-/** True when this browser has a theme the person picked (the toggle saves one). */
+/** True when the person picked a theme for THIS part of the app (the toggle saves one). */
 export function hasChosenTheme(): boolean {
   try {
-    return localStorage.getItem(STORAGE_KEY) !== null
+    return localStorage.getItem(storageKey()) !== null
   } catch {
     return false
   }
@@ -41,6 +48,28 @@ export function showTheme(next: Theme) {
 
 /** The device's own light / dark preference. */
 export const deviceTheme = (): Theme => (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+
+/** Show this part's saved theme, or `fallback` when none was picked here yet. */
+export function showPageTheme(fallback: Theme) {
+  let t: string | null = null
+  try {
+    t = localStorage.getItem(storageKey())
+  } catch {
+    /* fine */
+  }
+  showTheme(t === 'dark' || t === 'light' ? t : fallback)
+}
+
+/** Leaving VideoView / PublicationView in the same tab: put the dashboard's own theme back. */
+export function restoreAppTheme() {
+  let t: string | null = null
+  try {
+    t = localStorage.getItem(APP_KEY)
+  } catch {
+    /* fine */
+  }
+  showTheme(t === 'dark' || t === 'light' ? t : deviceTheme())
+}
 
 /**
  * Reactive theme hook backed by an external store, so every consumer

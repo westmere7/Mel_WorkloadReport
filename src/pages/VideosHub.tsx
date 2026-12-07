@@ -41,7 +41,7 @@ import { Modal } from '../components/ui/Modal'
 import { useAuth } from '../lib/auth'
 import { BrandDivider, HubLockup, HubWordmark, previewBrandVariant } from '../components/hub/HubBrand'
 import { loadYouTubeApi, ytPoster } from '../lib/youtube'
-import { deviceTheme, hasChosenTheme, showTheme, useTheme } from '../lib/theme'
+import { deviceTheme, restoreAppTheme, showPageTheme, useTheme } from '../lib/theme'
 import { cx, formatDate } from '../lib/format'
 import { specsText } from '../components/VideoSpecs'
 import { SiteFooter } from '../components/SiteFooter'
@@ -300,12 +300,10 @@ export function VideosHubPage() {
     } catch {
       /* fine */
     }
-    if (!hasChosenTheme()) showTheme(defaultTheme === 'system' ? deviceTheme() : defaultTheme)
-    // Leaving VideoView (back to the dashboard): its default mustn't stick there.
-    return () => {
-      if (!hasChosenTheme()) showTheme(deviceTheme())
-    }
+    showPageTheme(defaultTheme === 'system' ? deviceTheme() : defaultTheme)
   }, [defaultTheme, loading])
+  // Leaving VideoView (back to the dashboard): VideoView's theme mustn't stick there.
+  useEffect(() => () => restoreAppTheme(), [])
   const categoryIcon = (name: string) =>
     settings.videoCategories?.find((c) => c.name === name)?.icon ?? (name === UNCATEGORISED ? 'category' : 'movie')
   const categories = useMemo(() => {
@@ -336,7 +334,7 @@ export function VideosHubPage() {
         (v) =>
           (!category || v.categories.includes(category)) &&
           (!win || inWindow(v, win)) &&
-          (!q || [v.title, v.taskName, v.campaign, v.squad, ...v.categories, ...v.people].some((s) => s.toLowerCase().includes(q))) &&
+          (!q || [v.title, v.taskName, v.campaign, v.squad, v.description ?? '', ...v.categories, ...v.people].some((s) => s.toLowerCase().includes(q))) &&
           (!adv.cats.length || v.categories.some((c) => adv.cats.includes(c))) &&
           (!adv.campaigns.length || adv.campaigns.includes(v.campaign)) &&
           (!adv.squads.length || adv.squads.includes(v.squad)) &&

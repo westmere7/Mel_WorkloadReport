@@ -17,11 +17,17 @@
     <meta name="twitter:title" content="GCMC PublicationView" />
     <meta name="twitter:description" content="RMIT GCMC’s guides and course guides — read them or download the PDF." />
     <script>
-      // Apply the saved/system theme before first paint (avoids a flash). Opens dark until a theme is chosen, like VideoView.
+      // Apply the saved theme before first paint (avoids a flash). Opens light until a theme is chosen.
       (function () {
         try {
-          var t = localStorage.getItem('mwr.theme') || 'dark'
-          if (t === 'system') t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+          var p = location.pathname
+          // Each part keeps its own theme: VideoView (dark until chosen, or its Settings default),
+          // PublicationView (light until chosen) and the dashboard (the device's until chosen).
+          var k = p.indexOf('/videos') === 0 ? 'mwr.theme.videos' : p.indexOf('/publications') === 0 ? 'mwr.theme.publications' : 'mwr.theme'
+          var t = localStorage.getItem(k)
+          if (!t && k === 'mwr.theme.videos') t = localStorage.getItem('mwr.hub.defaultTheme') || 'dark'
+          if (!t && k === 'mwr.theme.publications') t = 'light'
+          if (!t || t === 'system') t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
           if (t === 'dark') document.documentElement.classList.add('dark')
         } catch (e) {}
       })()

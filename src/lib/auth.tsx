@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react'
 import { getSupabase, isSupabaseConfigured } from './supabaseClient'
+import { confirmPasswordForUploads, forgetUploadToken } from './pubUpload'
 
 const SESSION_KEY = 'mwr.session'
 const LOCAL_ACCOUNT_KEY = 'mwr.localAccount'
@@ -128,10 +129,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!ok) throw new Error('Wrong username or password.')
     setUser(name)
     persistSession(name)
+    // PublicationView uploads: get this browser's upload token now, while the password is at
+    // hand (quietly — if it fails, the first upload asks for the password instead).
+    if (isSupabaseConfigured()) void confirmPasswordForUploads(name, password).catch(() => {})
   }, [])
 
   const signOut = useCallback(() => {
     setUser(null)
+    forgetUploadToken()
     try {
       localStorage.removeItem(SESSION_KEY)
     } catch {

@@ -1,4 +1,4 @@
-import type { AssetLine, PublicationFile, PublicationInfo, Task } from '../types'
+import type { AssetLine, PublicationFile, PublicationInfo, StandalonePublication, Task } from '../types'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PublicationView's files live in Cloudflare R2 (the RMIT account), served by the read-only
@@ -54,4 +54,15 @@ export function publicationsFromTasks(tasks: Task[]): Publication[] {
       })
     }
   return out
+}
+
+/** Publications added straight to PublicationView (its Settings). */
+export const publicationsFromSettings = (list: StandalonePublication[]): Publication[] =>
+  list.map((p) => ({ key: `pv:${p.id}`, title: p.title, info: p.info, faUrl: p.faUrl, variants: p.variants }))
+
+/** Everything PublicationView shows: tasks' and its own — newest year first, undated last. */
+export function allPublications(tasks: Task[], standalone: StandalonePublication[]): Publication[] {
+  return [...publicationsFromTasks(tasks), ...publicationsFromSettings(standalone)].sort(
+    (a, b) => (b.info.year ?? 0) - (a.info.year ?? 0) || a.title.localeCompare(b.title),
+  )
 }

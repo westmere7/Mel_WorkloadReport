@@ -15,6 +15,8 @@ import {
   normalizeVideoCategories,
   normalizeVideoHubPrefs,
   normalizeHubVideos,
+  normalizeStandalonePublications,
+  normalizePublicationView,
   normalizeAssetRates,
   normalizeRateLog,
   normalizeSizeDurations,
@@ -157,6 +159,16 @@ function isMissingKeywordsColumn(err: unknown): boolean {
 }
 
 /** True if a Supabase error is complaining about a missing settings `hub_videos` column (pre-migration). */
+function isMissingPublicationViewColumn(err: unknown): boolean {
+  const msg = ((err as { message?: string } | null)?.message ?? '').toLowerCase()
+  return msg.includes('publication_view') && (msg.includes('column') || msg.includes('schema cache'))
+}
+
+function isMissingPublicationsColumn(err: unknown): boolean {
+  const msg = ((err as { message?: string } | null)?.message ?? '').toLowerCase()
+  return msg.includes('publications') && (msg.includes('column') || msg.includes('schema cache'))
+}
+
 function isMissingHubVideosColumn(err: unknown): boolean {
   const msg = ((err as { message?: string } | null)?.message ?? '').toLowerCase()
   return msg.includes('hub_videos') && (msg.includes('column') || msg.includes('schema cache'))
@@ -769,6 +781,8 @@ export class SupabaseRepository implements Repository {
       videoCategories: normalizeVideoCategories(data.video_categories),
       videoHub: normalizeVideoHubPrefs(data.video_hub),
       hubVideos: normalizeHubVideos(data.hub_videos),
+      publications: normalizeStandalonePublications(data.publications),
+      publicationView: normalizePublicationView(data.publication_view),
     }
   }
 
@@ -802,8 +816,18 @@ export class SupabaseRepository implements Repository {
       video_categories: settings.videoCategories ?? [],
       video_hub: settings.videoHub ?? DEFAULT_SETTINGS.videoHub,
       hub_videos: settings.hubVideos ?? [],
+      publications: settings.publications ?? [],
+      publication_view: settings.publicationView ?? DEFAULT_SETTINGS.publicationView,
     }
     let { data, error } = await upsert(payload)
+    if (error && isMissingPublicationViewColumn(error)) {
+      delete payload.publication_view
+      ;({ data, error } = await upsert(payload))
+    }
+    if (error && isMissingPublicationsColumn(error)) {
+      delete payload.publications
+      ;({ data, error } = await upsert(payload))
+    }
     if (error && isMissingHubVideosColumn(error)) {
       delete payload.hub_videos
       ;({ data, error } = await upsert(payload))
@@ -894,6 +918,8 @@ export class SupabaseRepository implements Repository {
       videoCategories: data.video_categories ? normalizeVideoCategories(data.video_categories) : settings.videoCategories,
       videoHub: data.video_hub ? normalizeVideoHubPrefs(data.video_hub) : settings.videoHub,
       hubVideos: data.hub_videos ? normalizeHubVideos(data.hub_videos) : settings.hubVideos,
+      publications: data.publications ? normalizeStandalonePublications(data.publications) : settings.publications,
+      publicationView: data.publication_view ? normalizePublicationView(data.publication_view) : settings.publicationView,
     }
   }
 

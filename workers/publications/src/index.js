@@ -7,15 +7,41 @@
  *   /pdf/<slug>.pdf         the PDFs — in the browser, or ?download=<name> to save them
  *
  * Range requests are passed through, so a browser's PDF viewer can load a big guide page by
- * page. Downloads from R2 are free; nothing here writes to the bucket (uploads go through
- * wrangler for now).
+ * page. Downloads from R2 are free.
+ *
+ * Writes need a PASS from the Supabase function `publication-upload` (signed with the secret
+ * the two share — UPLOAD_SECRET here): headers X-Pass-Exp + X-Pass-Sig, good for one operation
+ * on one file for 15 minutes.
+ *   PUT    /pdf/<slug>.pdf | /covers/<slug>.jpg   upload (size and type must match the pass)
+ *   DELETE /pdf/<slug>.pdf | /covers/<slug>.jpg   remove
+ *   GET    /?list                                 every file (for cleaning up unused ones)
  */
 
 const KEY = /^(manifest\.json|covers\/[a-z0-9-]+\.jpg|pdf\/[a-z0-9-]+\.pdf)$/
+/** What can be written (never manifest.json). */
+const WRITABLE = /^(pdf\/[a-z0-9-]{3,120}\.pdf|covers\/[a-z0-9-]{3,120}\.jpg)$/
+const MAX_BYTES = 100 * 1024 * 1024
+
+const enc = new TextEncoder()
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
+async function hmac(secret, message) {
+  const k = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  return hex(await crypto.subtle.sign('HMAC', k, enc.encode(message)))
+}
+/** Constant-time compare. */
+const same = (a, b) => typeof a === 'string' && a.length === b.length && [...a].reduce((d, c, i) => d | (c.charCodeAt(0) ^ b.charCodeAt(i)), 0) === 0
+/** Is this request's pass valid for op / key / size / type? */
+async function passOk(request, env, op, key, size, type) {
+  if (!env.UPLOAD_SECRET) return false
+  const exp = Number(request.headers.get('X-Pass-Exp'))
+  const sig = request.headers.get('X-Pass-Sig') || ''
+  if (!(exp > Date.now() / 1000)) return false
+  return same(sig, await hmac(env.UPLOAD_SECRET, `${op}\n${key}\n${size}\n${type}\n${exp}`))
+}
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'Range, If-None-Match, If-Modified-Since',
+  'Access-Control-Allow-Headers': 'Range, If-None-Match, If-Modified-Since, Content-Type, X-Pass-Exp, X-Pass-Sig',
   'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges, ETag, Content-Disposition',
 }
 
@@ -25,14 +51,41 @@ const safeName = (s) => (s || '').replace(/[^A-Za-z0-9 ._-]+/g, '').replace(/\s+
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') {
-      return new Response(null, { headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS', 'Access-Control-Max-Age': '86400' } })
+      return new Response(null, { headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET, HEAD, PUT, DELETE, OPTIONS', 'Access-Control-Max-Age': '86400' } })
     }
-    if (request.method !== 'GET' && request.method !== 'HEAD') {
-      return new Response('Method not allowed', { status: 405, headers: CORS })
-    }
-
     const url = new URL(request.url)
     const key = decodeURIComponent(url.pathname.slice(1))
+    const deny = (msg, status = 403) => new Response(msg, { status, headers: { ...CORS, 'Content-Type': 'text/plain' } })
+
+    // ── Writes (need a pass) ──
+    if (request.method === 'PUT') {
+      if (!WRITABLE.test(key)) return deny('Not allowed', 400)
+      const size = Number(request.headers.get('Content-Length'))
+      const type = (request.headers.get('Content-Type') || '').split(';')[0].trim()
+      if (!(size > 0 && size <= MAX_BYTES)) return deny('Files can be up to 100 MB', 413)
+      if (!(await passOk(request, env, 'put', key, size, type))) return deny('Upload pass missing or expired')
+      await env.PUBS.put(key, request.body, { httpMetadata: { contentType: type } })
+      return new Response(JSON.stringify({ ok: true, key, size }), { headers: { ...CORS, 'Content-Type': 'application/json' } })
+    }
+    if (request.method === 'DELETE') {
+      if (!WRITABLE.test(key)) return deny('Not allowed', 400)
+      if (!(await passOk(request, env, 'delete', key, 0, ''))) return deny('Pass missing or expired')
+      await env.PUBS.delete(key)
+      return new Response(JSON.stringify({ ok: true, key }), { headers: { ...CORS, 'Content-Type': 'application/json' } })
+    }
+    if (request.method === 'GET' && !key && url.searchParams.has('list')) {
+      if (!(await passOk(request, env, 'list', '', 0, ''))) return deny('Pass missing or expired')
+      const files = []
+      let cursor
+      do {
+        const page = await env.PUBS.list({ cursor, limit: 1000 })
+        for (const o of page.objects) files.push({ key: o.key, size: o.size, uploaded: o.uploaded })
+        cursor = page.truncated ? page.cursor : undefined
+      } while (cursor)
+      return new Response(JSON.stringify({ files }), { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
+    }
+    if (request.method !== 'GET' && request.method !== 'HEAD') return deny('Method not allowed', 405)
+
     if (!key) return new Response('GCMC publications', { headers: { ...CORS, 'Content-Type': 'text/plain' } })
     if (!KEY.test(key)) return new Response('Not found', { status: 404, headers: CORS })
 

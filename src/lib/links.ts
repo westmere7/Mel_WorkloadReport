@@ -45,6 +45,10 @@ const cleanPubInfo = (raw: unknown): PublicationInfo | undefined => {
   if (typeof r.year === 'number' && r.year > 1900 && r.year < 3000) out.year = Math.round(r.year)
   else if (r.year === null) out.year = null
   if (typeof r.audience === 'string' && r.audience.trim()) out.audience = r.audience.trim()
+  if (Array.isArray(r.categories)) {
+    const cats = r.categories.filter((x): x is string => typeof x === 'string' && !!x)
+    if (cats.length) out.categories = [...new Set(cats)]
+  }
   if (Array.isArray(r.otherLanguages)) {
     const langs = r.otherLanguages.filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim())
     if (langs.length) out.otherLanguages = [...new Set(langs)]

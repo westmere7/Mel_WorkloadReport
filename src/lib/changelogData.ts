@@ -26,6 +26,33 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.29.0',
+    date: '2026-12-07',
+    title: 'PublicationView, for real',
+    notes: [
+      {
+        kind: 'new',
+        text: 'PublicationView’s new home: a curved row of covers that drifts on its own, slows in as the page opens, follows a drag and coasts. Hover a cover to see its title and description; click to read it. “View all publications” shows every cover in a grid.',
+      },
+      {
+        kind: 'new',
+        text: 'PublicationView search (under the description; “/” jumps to it): finds publications by title, description, audience, year, category, language or task.',
+      },
+      {
+        kind: 'new',
+        text: 'Upload PDFs from a task’s Assets tab or from PublicationView Settings — the cover is made in the browser. PublicationView Settings also manages categories, the page’s title and description, and cleans up unused files.',
+      },
+      {
+        kind: 'improved',
+        text: 'VideoView and PublicationView each remember their own light / dark choice (VideoView dark, PublicationView light until you pick).',
+      },
+      {
+        kind: 'improved',
+        text: 'VideoView search also looks in video descriptions.',
+      },
+    ],
+  },
+  {
     version: '0.28.0',
     date: '2026-12-07',
     notes: [

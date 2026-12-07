@@ -1693,3 +1693,46 @@ Settings header; VideoView and PublicationView open in a new tab (`newTab`, phon
 Parents guide, 2026 Publications ×2, International Guide paid social video brief); backup of
 those tasks before: `App_data_temp/backups/tasks-before-publications-2026-12-07.json`.
 
+## 35. PublicationView main interface, uploads, separate themes ⚠️ v0.29.0
+
+**Uploads (gatekeeper).** Supabase Edge Function `publication-upload`: `action:'session'` takes
+username + password (hashed and checked on the server against app_users) and returns a 30-day
+HMAC token (browser: localStorage `mwr.pubToken`, fetched quietly at sign-in, cleared at
+sign-out); `action:'pass'` (op put / delete / list) returns `{exp, sig}` valid 15 min. The Worker
+checks `X-Pass-Exp` / `X-Pass-Sig` over `${op}
+${key}
+${size}
+${type}
+${exp}`; writable keys
+only `pdf/<slug>.pdf` and `covers/<slug>.jpg`, ≤100 MB. Secret = `PUBS_UPLOAD_SECRET` (Supabase)
+= `UPLOAD_SECRET` (Worker). `lib/pubUpload.ts`: covers made in the browser with pdfjs-dist
+(dynamic import), `uploadPublicationPdf`, `deleteFile`, `listFiles`. `components/pub/AddPdf.tsx`
+is the upload tile (asks for the password once if the token is missing).
+
+**Settings data.** `settings.publications` (StandalonePublication[] — added in PV Settings, key
+`pv:<id>`) and `settings.publication_view` ({title, description, categories[{id,name}]});
+`PublicationInfo.categories` holds category ids. Columns: migrations 20261207000000 / 010000.
+`components/pub/PublicationSettings.tsx` (/publications/settings): title/description,
+categories, all publications (task ones → "Edit on task"), storage cleanup (unreferenced R2 files).
+
+**The row (`components/pub/BookRow.tsx`).** Covers on the inside of a cylinder whose axis is the
+camera: perspective = R, x = R·sinφ, z = R·(1−cosφ), rotateY(−φ) — equal gaps along the arc,
+side covers larger and angled. ONE rAF loop writes transforms (no React renders); the list
+repeats to fill; covers past the edge are skipped (visibility hidden). Arrival: starts ~1100 px/s
+(700 phone) and eases to the 34 px/s drift (k = 1.25 for 2.6 s). Drag 1:1 + coast; hover stops.
+The row box is clipped only sideways (overflow-x clip); `main` has overflow-clip so the big side
+covers never add page scroll.
+
+**Page fit.** Cover width = (window height − everything else) / 1.7 (1.61 phones), clamped
+120–280 (phones 120–190); `short` (≤820 px tall) tightens the heading and spacing. Header is a
+3-column grid from 1280 px so the categories sit at the true centre; below that they get their
+own centred row. Search is ONE input that stays mounted in every mode (keeps focus) — under the
+description in the row, at the top of the grid while searching / in View all.
+
+**Themes per part.** `lib/theme.ts` stores the toggle per part: `mwr.theme` (dashboard),
+`mwr.theme.videos`, `mwr.theme.publications`; `showPageTheme(fallback)` on entry,
+`restoreAppTheme()` on leaving. The three index.html boot scripts use the same keys (VideoView
+falls back to `mwr.hub.defaultTheme` then dark; PublicationView to light).
+
+**Formatting note.** Project style ≈ `prettier --no-semi --single-quote --print-width 200`
+(there is no prettier config — plain `npx prettier` rewrites files with semicolons/double quotes).

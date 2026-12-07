@@ -1,4 +1,5 @@
-import type { Squad, Size, AppSettings, AssetRate, AssetRates, FunctionConfig, FunctionData, FunctionEntry, ChartGroup, ChartGroups, RateLogEntry, RatePer, StandaloneVideo, VideoCategory, VideoHubPrefs } from './types'
+import { normalizeLinks } from './lib/links'
+import type { Squad, Size, AppSettings, AssetRate, AssetRates, FunctionConfig, FunctionData, FunctionEntry, ChartGroup, ChartGroups, RateLogEntry, RatePer, StandaloneVideo, VideoCategory, VideoHubPrefs, StandalonePublication, PublicationViewPrefs } from './types'
 
 /**
  * Default squads (stakeholders). Editable in Settings like the other lists — this
@@ -487,6 +488,48 @@ export function newCategoryId(name: string, list: VideoCategory[]): string {
   return id
 }
 
+export const DEFAULT_PUBLICATION_VIEW: PublicationViewPrefs = {
+  title: 'Publications made by GCMC',
+  description: 'Course guides, parent guides and more from RMIT’s Global Content Marketing & Creative team — read them here or take the PDF.',
+  categories: [],
+}
+
+/** Coerce a stored `publication_view` value. */
+export function normalizePublicationView(raw: unknown): PublicationViewPrefs {
+  const r = (raw ?? {}) as Partial<PublicationViewPrefs>
+  const cats: { id: string; name: string }[] = []
+  if (Array.isArray(r.categories))
+    for (const c of r.categories as { id?: unknown; name?: unknown }[])
+      if (c && typeof c.id === 'string' && c.id && typeof c.name === 'string' && c.name.trim() && !cats.some((x) => x.id === c.id)) cats.push({ id: c.id, name: c.name.trim() })
+  return {
+    title: typeof r.title === 'string' && r.title.trim() ? r.title.trim() : DEFAULT_PUBLICATION_VIEW.title,
+    description: typeof r.description === 'string' ? r.description.trim() : DEFAULT_PUBLICATION_VIEW.description,
+    categories: cats,
+  }
+}
+
+/** Coerce a stored `publications` value (PublicationView's own): entries with at least one PDF. */
+export function normalizeStandalonePublications(raw: unknown): StandalonePublication[] {
+  if (!Array.isArray(raw)) return []
+  const out: StandalonePublication[] = []
+  for (const r of raw as Partial<StandalonePublication>[]) {
+    if (!r || typeof r.id !== 'string' || out.some((o) => o.id === r.id)) continue
+    // Reuse the asset-line reader for the PDFs and details (same shapes).
+    const line = normalizeLinks({ lines: [{ id: r.id, name: r.title, faUrl: r.faUrl, imageIds: [], videos: [], publications: r.variants, publication: r.info }] }).lines[0]
+    if (!line?.publications?.length) continue
+    out.push({
+      id: r.id,
+      title: typeof r.title === 'string' && r.title.trim() ? r.title.trim() : 'Untitled publication',
+      faUrl: typeof r.faUrl === 'string' ? r.faUrl : '',
+      info: line.publication ?? {},
+      variants: line.publications,
+      addedAt: typeof r.addedAt === 'string' ? r.addedAt : new Date().toISOString().slice(0, 10),
+      ...(typeof r.addedBy === 'string' && r.addedBy ? { addedBy: r.addedBy } : {}),
+    })
+  }
+  return out
+}
+
 /** Coerce a stored `hub_videos` value: well-formed YouTube entries only (bad rows dropped). */
 export function normalizeHubVideos(raw: unknown): StandaloneVideo[] {
   if (!Array.isArray(raw)) return []
@@ -598,6 +641,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   videoCategories: DEFAULT_VIDEO_CATEGORIES.map((c) => ({ ...c })),
   videoHub: { titleSource: 'youtube', defaultTheme: 'dark', hoverStyle: 'popup', peekDelay: DEFAULT_PEEK_DELAY, thumbSize: 'medium', coverRotate: DEFAULT_COVER_ROTATE, coverExcluded: [], specs: { sizes: [...DEFAULT_VIDEO_SPECS.sizes], lengths: [...DEFAULT_VIDEO_SPECS.lengths] } },
   hubVideos: [],
+  publications: [],
+  publicationView: { ...DEFAULT_PUBLICATION_VIEW },
 }
 
 /** Legacy fixed breakdown keys → their default display names, for migrating old data. */

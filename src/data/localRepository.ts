@@ -16,6 +16,8 @@ import {
   normalizeVideoCategories,
   normalizeVideoHubPrefs,
   normalizeHubVideos,
+  normalizeStandalonePublications,
+  normalizePublicationView,
   normalizeSizeDurations,
   normalizeAssetRates,
   normalizeRateLog,
@@ -282,6 +284,8 @@ export class LocalRepository implements Repository {
       videoCategories: normalizeVideoCategories(stored.videoCategories),
       videoHub: normalizeVideoHubPrefs(stored.videoHub),
       hubVideos: normalizeHubVideos(stored.hubVideos),
+      publications: normalizeStandalonePublications(stored.publications),
+      publicationView: normalizePublicationView(stored.publicationView),
     }
   }
 

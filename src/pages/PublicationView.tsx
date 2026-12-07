@@ -1,48 +1,115 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { BookOpen, Download, FolderOpen, Moon, Sun } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { ArrowLeft, Check, LayoutGrid, Moon, Pencil, Search, Settings as SettingsIcon, Sun, X } from 'lucide-react'
 import { HubLockup, previewBrandVariant } from '../components/hub/HubBrand'
 import { SiteFooter } from '../components/SiteFooter'
 import { PublicationReader } from '../components/pub/PublicationReader'
+import { BookRow } from '../components/pub/BookRow'
+import { PublicationSettings } from '../components/pub/PublicationSettings'
 import { useStore } from '../data/store'
-import { hasChosenTheme, showTheme, useTheme } from '../lib/theme'
+import { useAuth } from '../lib/auth'
+import { restoreAppTheme, showPageTheme, useTheme } from '../lib/theme'
 import { cx } from '../lib/format'
-import { publicationsFromTasks, pubDownloadUrl, pubSize, pubUrl, type Publication } from '../lib/publications'
-import type { PublicationFile } from '../types'
+import { DEFAULT_PUBLICATION_VIEW } from '../constants'
+import { allPublications, pubSize, pubUrl, type Publication } from '../lib/publications'
 
 /**
  * GCMC PublicationView — the team's publications (PDFs).
  *
- * A publication is a task's asset line with PDFs (each a language version, the first the
- * default) — or, for now, an entry in the bucket's manifest.json that's on no task. The files
- * live in Cloudflare R2 behind a read-only Worker (workers/publications). Only the small covers
- * load with the page; a PDF is fetched when it's read or downloaded. A card opens the READER:
- * the PDF beside its details and the task it belongs to (like VideoView's full view).
+ * Desktop: the categories across the top, a big title + description, and a curved row of
+ * covers that drifts on its own (drag it; hover a cover and the title becomes that
+ * publication's). The red button opens "View all" — every cover in a grid, like VideoView's.
+ * Phones: the same, sized for the screen (a compact row; tap a cover to read it).
+ * A cover opens the READER (the PDF beside its details and its task). Light by default.
+ * Search (top bar; "/" jumps to it) finds publications by title, description, audience, year,
+ * category, language or task — results show as the grid.
+ * Signed in: edit the title and description here; everything else in Settings
+ * (/publications/settings).
  */
 
-/** The bucket's list (publications added straight to PublicationView, before uploads exist). */
-interface ManifestPub {
-  id: string
-  title: string
-  audience?: string
-  year: number | null
-  description?: string
-  otherLanguages?: string[]
-  faUrl?: string
-  variants: (PublicationFile & { id?: string })[]
+/** Everything a search can match on one publication (lower case). */
+const searchText = (p: Publication, categories: { id: string; name: string }[]) =>
+  [
+    p.title,
+    p.info.description,
+    p.info.audience,
+    p.info.year ? String(p.info.year) : '',
+    ...(p.info.categories ?? []).map((id) => categories.find((c) => c.id === id)?.name ?? ''),
+    ...p.variants.map((v) => v.language),
+    ...(p.info.otherLanguages ?? []),
+    p.task?.name,
+  ]
+    .filter(Boolean)
+    .join(' \n ')
+    .toLowerCase()
+
+const useMedia = (query: string) => {
+  const [on, setOn] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches)
+  useEffect(() => {
+    const m = window.matchMedia(query)
+    const change = () => setOn(m.matches)
+    m.addEventListener('change', change)
+    return () => m.removeEventListener('change', change)
+  }, [query])
+  return on
+}
+const usePhone = () => useMedia('(max-width: 767px)')
+
+/** The window's height (for sizing the covers). */
+const useViewportHeight = () => {
+  const [h, setH] = useState(() => (typeof window !== 'undefined' ? window.innerHeight : 900))
+  useEffect(() => {
+    const on = () => setH(window.innerHeight)
+    window.addEventListener('resize', on)
+    return () => window.removeEventListener('resize', on)
+  }, [])
+  return h
 }
 
 export function PublicationViewPage() {
   const [brand] = useState(previewBrandVariant)
   const { theme, toggle } = useTheme()
-  const { tasks, loading } = useStore()
-  const [manifest, setManifest] = useState<ManifestPub[] | null>(null)
-  const [failed, setFailed] = useState(false)
-  const [open, setOpen] = useState<{ key: string; variant: number } | null>(null)
+  const { tasks, settings, loading, saveSettings } = useStore()
+  const { canEdit } = useAuth()
+  const { pathname } = useLocation()
+  const phone = usePhone()
+  const vh = useViewportHeight()
+  // Below 1280px wide the top bar takes a second row (the categories): less height for the row.
+  const wide = useMedia('(min-width: 1280px)')
+  // Short windows (laptops): a tighter heading and spacing.
+  const short = useMedia('(max-height: 820px)') && !phone
+  // Covers fill the height that's left once everything else has its place, so the page never
+  // scrolls: top bar + heading + search + "View all" + footer + padding (px), then the row
+  // (its box is ~1.7 × the cover's width tall; ~1.6 on phones).
+  const chrome = phone ? 108 + 192 + 100 + 100 + 77 + 32 : (wide ? 68 : 112) + (short ? 192 : 248) + (short ? 92 : 96) + (short ? 80 : 100) + 56 + (short ? 16 : 48)
+  const coverW = phone ? Math.round(Math.min(190, Math.max(120, (vh - chrome - 8) / 1.61))) : Math.round(Math.min(280, Math.max(120, (vh - chrome - 8) / 1.7)))
+  const inSettings = pathname.startsWith('/publications/settings')
+  const prefs = settings.publicationView ?? DEFAULT_PUBLICATION_VIEW
 
-  // Opens dark, like VideoView, until someone picks a theme with the toggle.
+  const [category, setCategory] = useState<string | null>(null)
+  const [mode, setMode] = useState<'row' | 'all'>('row')
+  const [hovered, setHovered] = useState<Publication | null>(null)
+  const [open, setOpen] = useState<{ key: string; variant: number } | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState({ title: '', description: '' })
+  const [query, setQuery] = useState('')
+  const searchBox = useRef<HTMLInputElement>(null)
+  // "/" jumps to the search box (unless typing somewhere already).
   useEffect(() => {
-    if (!hasChosenTheme()) showTheme('dark')
+    const on = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || t?.closest('input, textarea, [contenteditable=true]')) return
+      e.preventDefault()
+      searchBox.current?.focus()
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [])
+
+  // Its own theme: light by default; anyone can switch (remembered for PublicationView only).
+  useEffect(() => {
+    showPageTheme('light')
+    return () => restoreAppTheme()
   }, [])
   useEffect(() => {
     const prev = document.title
@@ -51,75 +118,293 @@ export function PublicationViewPage() {
       document.title = prev
     }
   }, [])
-  useEffect(() => {
-    let alive = true
-    fetch(pubUrl('manifest.json'))
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((m: { publications: ManifestPub[] }) => alive && setManifest(m.publications ?? []))
-      .catch(() => alive && (setFailed(true), setManifest([])))
-    return () => {
-      alive = false
-    }
-  }, [])
 
-  // Tasks' publications first; then the bucket's own, unless a task already has that file.
-  const pubs = useMemo<Publication[] | null>(() => {
-    if (loading || manifest === null) return null
-    const fromTasks = publicationsFromTasks(tasks)
-    const onTasks = new Set(fromTasks.flatMap((p) => p.variants.map((v) => v.file)))
-    const standalone: Publication[] = manifest
-      .filter((m) => !m.variants.some((v) => onTasks.has(v.file)))
-      .map((m) => ({
-        key: m.id,
-        title: m.title,
-        info: { description: m.description, year: m.year, audience: m.audience, otherLanguages: m.otherLanguages },
-        faUrl: m.faUrl ?? '',
-        variants: m.variants.map((v, i) => ({ ...v, id: v.id ?? `${m.id}-${i}` })),
-      }))
-    // Newest year first; undated last.
-    return [...fromTasks, ...standalone].sort((a, b) => (b.info.year ?? 0) - (a.info.year ?? 0) || a.title.localeCompare(b.title))
-  }, [tasks, loading, manifest])
-
+  const pubs = useMemo(() => (loading ? null : allPublications(tasks, settings.publications ?? [])), [tasks, settings.publications, loading])
+  const cats = useMemo(() => prefs.categories.filter((c) => pubs?.some((p) => p.info.categories?.includes(c.id))), [prefs.categories, pubs])
+  const shown = useMemo(() => (pubs ?? []).filter((p) => !category || p.info.categories?.includes(category)), [pubs, category])
+  // Search: every word must match somewhere (within the chosen category, if any).
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const searching = terms.length > 0
+  const found = useMemo(
+    () =>
+      searching
+        ? shown.filter((p) => {
+            const hay = searchText(p, prefs.categories)
+            return terms.every((t) => hay.includes(t))
+          })
+        : shown,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shown, query, prefs.categories],
+  )
+  const catName = category ? prefs.categories.find((c) => c.id === category)?.name : undefined
+  // The showcase (title · search · curved row) — or, while searching / in View all, the grid.
+  const rowMode = mode === 'row' && !searching
   const reading = open && pubs ? pubs.find((p) => p.key === open.key) : undefined
 
+  const onHover = useCallback((p: Publication | null) => setHovered(p), [])
+  const onOpen = useCallback((p: Publication) => setOpen({ key: p.key, variant: 0 }), [])
+
+  const saveText = () => {
+    void saveSettings({
+      ...settings,
+      publicationView: {
+        ...prefs,
+        title: draft.title.trim() || DEFAULT_PUBLICATION_VIEW.title,
+        description: draft.description.trim(),
+      },
+    })
+    setEditing(false)
+  }
+
+  if (inSettings) {
+    if (!canEdit) return <SignInFirst />
+    return <PublicationSettings />
+  }
+
+  // The heading: the page's own, or the hovered publication's.
+  const head =
+    hovered && !editing
+      ? {
+          title: hovered.title,
+          text: hovered.info.description ?? '',
+          meta: [hovered.info.year, hovered.info.audience].filter(Boolean).join(' · '),
+        }
+      : null
+
   return (
-    <div className="flex min-h-screen flex-col bg-surface text-ink">
-      <header className="mx-auto flex w-full max-w-[96rem] items-center justify-between gap-4 px-5 pt-6 sm:px-10 sm:pt-8">
-        <Link to="/" title="GCMC Dashboard" className="transition hover:opacity-80">
-          <HubLockup variant={brand} name="PublicationView" className="[&_img]:h-9" />
+    <div className="relative isolate flex min-h-screen flex-col bg-surface text-ink">
+      {/* A big, very faint navy RMIT pixel behind the page (whole: never cut by the top or bottom). */}
+      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 flex items-center justify-center overflow-hidden">
+        <svg viewBox="0 0 52.1 50.1" className="h-[78vh] max-w-none text-rmit-navy opacity-[0.045] dark:text-white dark:opacity-[0.03]">
+          <path fill="currentColor" d="M26.2,0h-6.7v5.4h-11.1v11.3H0v16.6h8.4v11.3h11.1v5.4h5.9c13.8,0,25.9-11.1,25.9-25S40,0,26.2,0" />
+        </svg>
+      </div>
+      {/* ── Top: lockup · categories · theme / settings ── */}
+      {/* Wide screens: three columns (logo | categories | search + icons) with the categories in the
+          page's true centre, above the title. Narrower: logo · search · icons, categories centred below. */}
+      <header className="mx-auto flex w-full max-w-[96rem] flex-wrap items-center gap-x-6 gap-y-3 px-5 pt-5 sm:px-10 sm:pt-7 xl:grid xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+        <Link to="/" title="GCMC Dashboard" className="order-1 shrink-0 transition hover:opacity-80 xl:order-none xl:justify-self-start">
+          <HubLockup variant={brand} name="PublicationView" className="[&_img]:h-8 sm:[&_img]:h-9" />
         </Link>
-        <button
-          type="button"
-          onClick={toggle}
-          title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
-          aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-          className="flex h-10 w-10 items-center justify-center rounded-full text-muted transition hover:bg-card hover:text-ink"
+        <nav
+          aria-label="Categories"
+          className="order-4 -mx-5 flex w-[calc(100%+2.5rem)] gap-1.5 overflow-x-auto px-5 pb-1 md:mx-0 md:w-full md:justify-center md:overflow-visible md:px-0 md:pb-0 xl:order-none xl:w-auto"
         >
-          {theme === 'dark' ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
-        </button>
+          {[{ id: null as string | null, name: 'All' }, ...cats].map((c) => (
+            <button
+              key={c.id ?? 'all'}
+              type="button"
+              onClick={() => setCategory(c.id)}
+              aria-pressed={category === c.id}
+              className={cx('shrink-0 rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition', category === c.id ? 'bg-ink text-card' : 'text-muted hover:bg-card hover:text-ink')}
+            >
+              {c.name}
+            </button>
+          ))}
+        </nav>
+        <div className="order-2 ml-auto flex shrink-0 items-center gap-1 xl:order-none xl:ml-0 xl:justify-self-end">
+          {canEdit && (
+            <Link
+              to="/publications/settings"
+              title="Settings"
+              aria-label="PublicationView settings"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-muted transition hover:bg-card hover:text-ink"
+            >
+              <SettingsIcon className="h-[18px] w-[18px]" />
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={toggle}
+            title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="flex h-10 w-10 items-center justify-center rounded-full text-muted transition hover:bg-card hover:text-ink"
+          >
+            {theme === 'dark' ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
+          </button>
+        </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[96rem] flex-1 px-5 pb-10 pt-10 sm:px-10 sm:pt-14">
-        <h1 className="font-display text-[2rem] font-bold leading-tight sm:text-[2.5rem]">Publications</h1>
-        <p className="mt-2 max-w-2xl text-sm text-muted">Guides and course guides from RMIT GCMC — read them here or download the PDF.</p>
-        {/* TEMPORARY: the page is a first draft while uploads, task publications and Settings are built. */}
-        <div role="note" className="mt-5 flex max-w-2xl items-start gap-3 rounded-xl bg-card px-4 py-3 text-sm ring-1 ring-line">
-          <span className="mt-0.5 shrink-0 rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-amber-600 dark:text-amber-300">Draft</span>
-          <p className="text-muted">
-            <span className="font-semibold text-ink">PublicationView is still in the works</span> — this is a rough first version. More publications, and ways to add them, are coming soon.
-          </p>
-        </div>
+      {/* overflow-clip: the big side covers of the curve never reach past the footer (no stray scroll). */}
+      <main className={cx('flex flex-1 flex-col overflow-clip', rowMode && 'justify-center')}>
+        <div className={cx('flex flex-col', rowMode ? cx('justify-center', short ? 'py-2' : 'py-4 sm:py-6') : 'pt-8 sm:pt-12')}>
+          {/* ── The heading (fixed height, so nothing below jumps when it swaps) ── */}
+          {rowMode && (
+            <section className={cx('mx-auto flex max-w-4xl flex-col items-center justify-end px-6 text-center', short ? 'h-[12rem]' : 'h-[12rem] sm:h-[15.5rem]')}>
+              {editing ? (
+                <div className="w-full max-w-2xl space-y-2">
+                  <input
+                    value={draft.title}
+                    onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
+                    aria-label="Page title"
+                    className="w-full rounded-xl border border-line bg-card px-4 py-2 text-center font-display text-2xl font-bold text-ink outline-none focus:border-ink/40 sm:text-4xl"
+                  />
+                  <textarea
+                    value={draft.description}
+                    onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
+                    rows={2}
+                    aria-label="Page description"
+                    className="w-full resize-none rounded-xl border border-line bg-card px-4 py-2 text-center text-sm text-muted outline-none focus:border-ink/40 sm:text-base"
+                  />
+                  <div className="flex justify-center gap-2">
+                    <button type="button" onClick={saveText} className="btn-primary inline-flex items-center gap-1.5 px-4 py-1.5 text-sm">
+                      <Check className="h-4 w-4" /> Save
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditing(false)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-line px-4 py-1.5 text-sm font-semibold text-muted hover:text-ink"
+                    >
+                      <X className="h-4 w-4" /> Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div key={head ? hovered!.key : 'page'} className="hub-fade-in group/head relative">
+                  {head?.meta && <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.16em] text-faint">{head.meta}</p>}
+                  <h1
+                    className={cx(
+                      'line-clamp-2 font-display text-[2.1rem] font-bold leading-[1.05] tracking-tight text-rmit-navy [text-wrap:balance] dark:text-ink',
+                      short ? 'text-[2.8rem]' : 'sm:text-[3.6rem] lg:text-[4.2rem]',
+                    )}
+                  >
+                    {head ? head.title : prefs.title}
+                  </h1>
+                  <p className={cx('mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-muted [text-wrap:balance] sm:text-[17px]', short ? 'line-clamp-2' : 'line-clamp-3 sm:mt-5')}>
+                    {head ? head.text : prefs.description}
+                  </p>
+                  {canEdit && !head && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraft({ title: prefs.title, description: prefs.description })
+                        setEditing(true)
+                      }}
+                      // Only while the pointer is over the title / description (always on touch screens).
+                      className="absolute -top-9 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold text-faint opacity-0 transition hover:bg-card hover:text-ink focus-visible:opacity-100 group-hover/head:opacity-100 [@media(hover:none)]:opacity-100"
+                    >
+                      <Pencil className="h-3.5 w-3.5" /> Edit title and description
+                    </button>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
 
-        {failed && pubs?.length === 0 ? (
-          <p className="mt-12 text-sm text-muted">The publications couldn’t be loaded. Try again in a moment.</p>
-        ) : (
-          <div className="mt-8 grid grid-cols-2 gap-x-3 gap-y-9 sm:mt-10 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] sm:gap-x-7 sm:gap-y-12 lg:grid-cols-[repeat(auto-fill,minmax(230px,1fr))]">
-            {pubs === null
-              ? Array.from({ length: 5 }).map((_, i) => <CardSkeleton key={i} />)
-              : pubs.map((p) => <PublicationCard key={p.key} p={p} onRead={(variant) => setOpen({ key: p.key, variant })} />)}
+          {/* ── Search (under the description; at the top of the grid while searching / in View all) ── */}
+          <div className={cx('mx-auto w-full px-5', rowMode ? (phone ? 'pb-8 pt-5' : short ? 'pb-7 pt-4' : 'pb-6 pt-6') : 'max-w-[96rem] sm:px-10')}>
+            <label
+              className={cx(
+                'flex h-12 w-full items-center gap-3 rounded-full border border-line bg-card px-5 text-ink shadow-sm transition focus-within:border-ink/40 focus-within:shadow-md',
+                rowMode ? 'mx-auto max-w-sm' : 'max-w-md',
+              )}
+            >
+              <Search className="h-[18px] w-[18px] shrink-0 text-faint" />
+              <input
+                ref={searchBox}
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setQuery('')
+                    e.currentTarget.blur()
+                  }
+                }}
+                placeholder={catName ? `Search in ${catName}…` : 'Search by title, topic, language…'}
+                aria-label="Search publications"
+                className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-faint [&::-webkit-search-cancel-button]:hidden"
+              />
+              {query ? (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  aria-label="Clear search"
+                  className="-mr-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-line/60 hover:text-ink"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              ) : (
+                <kbd className="hidden shrink-0 rounded border border-line px-1.5 text-[11px] font-semibold text-faint md:block">/</kbd>
+              )}
+            </label>
           </div>
-        )}
-        {pubs !== null && pubs.length === 0 && !failed && <p className="mt-12 text-sm text-muted">No publications yet.</p>}
+
+          {rowMode ? (
+            <>
+              {/* ── The row ── */}
+              {pubs === null ? (
+                <div className="flex justify-center gap-6 overflow-hidden px-6" aria-hidden>
+                  {Array.from({ length: phone ? 3 : 6 }).map((_, i) => (
+                    <div key={i} style={{ width: coverW }} className="aspect-[640/906] shrink-0 animate-pulse rounded-2xl bg-line/60" />
+                  ))}
+                </div>
+              ) : shown.length ? (
+                <BookRow key={`${category}-${phone}-${coverW}`} pubs={shown} compact={phone} size={coverW} onHover={onHover} onOpen={onOpen} />
+              ) : (
+                <p className="py-16 text-center text-sm text-muted">Nothing in this category yet.</p>
+              )}
+
+              <div className={cx('flex justify-center px-6', phone ? 'pb-5 pt-8' : short ? 'pb-3 pt-5' : 'pb-6 pt-7')}>
+                <button
+                  type="button"
+                  onClick={() => setMode('all')}
+                  className="inline-flex h-12 items-center gap-2 rounded-full bg-rmit-red px-7 text-[15px] font-bold text-white shadow-lg shadow-rmit-red/30 transition hover:bg-rmit-red/90"
+                >
+                  <LayoutGrid className="h-4 w-4" /> View all publications
+                </button>
+              </div>
+            </>
+          ) : (
+            /* ── View all / search results: every cover in a grid (like VideoView's thumbnails) ── */
+            <section className="mx-auto w-full max-w-[96rem] px-5 pb-14 pt-8 sm:px-10">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery('')
+                      setMode('row')
+                    }}
+                    className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-muted transition hover:text-ink"
+                  >
+                    <ArrowLeft className="h-4 w-4" /> Back
+                  </button>
+                  <h1 className="font-display text-[2rem] font-bold leading-tight text-rmit-navy dark:text-ink sm:text-[2.6rem]">
+                    {searching ? <>Results for “{query.trim()}”</> : (catName ?? 'All publications')}
+                  </h1>
+                  {searching && catName && <p className="mt-1 text-sm text-muted">In {catName}</p>}
+                </div>
+                <p className="text-sm text-muted">
+                  {found.length} publication{found.length === 1 ? '' : 's'}
+                </p>
+              </div>
+              {found.length ? (
+                <div className="mt-8 grid grid-cols-2 gap-x-4 gap-y-9 sm:grid-cols-[repeat(auto-fill,minmax(190px,1fr))] sm:gap-x-7 sm:gap-y-12">
+                  {found.map((p) => (
+                    <GridCard key={p.key} p={p} categories={prefs.categories} onOpen={() => onOpen(p)} />
+                  ))}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center gap-3 py-24 text-center">
+                  <p className="text-base font-semibold">
+                    No publications match “{query.trim()}”{catName ? ` in ${catName}` : ''}.
+                  </p>
+                  <div className="flex gap-2">
+                    {catName && (
+                      <button type="button" onClick={() => setCategory(null)} className="rounded-full border border-line px-4 py-1.5 text-sm font-semibold text-muted transition hover:text-ink">
+                        Search all categories
+                      </button>
+                    )}
+                    <button type="button" onClick={() => setQuery('')} className="rounded-full border border-line px-4 py-1.5 text-sm font-semibold text-muted transition hover:text-ink">
+                      Clear search
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+        </div>
       </main>
 
       <div className="mx-auto w-full max-w-[96rem] px-5 pb-6 sm:px-10">
@@ -131,78 +416,33 @@ export function PublicationViewPage() {
   )
 }
 
-/** One publication: the chosen version's cover, then its details, languages and actions. */
-function PublicationCard({ p, onRead }: { p: Publication; onRead: (variant: number) => void }) {
-  const [i, setI] = useState(0)
-  const v = p.variants[i] ?? p.variants[0]
+/** One cover in "View all": the cover, then category · year, title and a line of facts. */
+function GridCard({ p, categories, onOpen }: { p: Publication; categories: { id: string; name: string }[]; onOpen: () => void }) {
+  const v = p.variants[0]
   if (!v) return null
-  const meta = [p.info.year, p.info.audience].filter(Boolean).join(' · ')
-  const fa = p.faUrl
-  // Phones: full-width stacked buttons (two cards a row); bigger screens: side by side.
-  const btn = 'inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-full px-4 text-[13px] transition sm:w-auto'
+  const cat = categories.find((c) => p.info.categories?.includes(c.id))?.name
+  const meta = [cat, p.info.year].filter(Boolean).join(' · ')
   return (
-    <article className="flex min-w-0 flex-col">
-      {/* The cover opens the reader. */}
-      <button type="button" onClick={() => onRead(i)} title={`Read ${p.title} (${v.language})`} className="group block text-left">
-        <div className="relative aspect-[640/906] overflow-hidden rounded-xl bg-card shadow-md ring-1 ring-line transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl sm:rounded-2xl">
-          <img key={v.cover} src={pubUrl(v.cover)} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
-        </div>
-      </button>
-      {meta && <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.12em] text-faint sm:mt-4 sm:text-[11px]">{meta}</p>}
-      <h2 className={cx('text-sm font-semibold leading-snug sm:text-base', meta ? 'mt-1' : 'mt-3 sm:mt-4')}>{p.title}</h2>
-      {p.info.description && <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-muted sm:text-[13px]">{p.info.description}</p>}
-
-      {/* Languages: the default shows; the rest a click away. */}
-      {p.variants.length > 1 && (
-        <div role="radiogroup" aria-label={`${p.title} — language`} className="mt-2.5 flex flex-wrap gap-1.5">
-          {p.variants.map((x, k) => (
-            <button
-              key={x.id}
-              type="button"
-              role="radio"
-              aria-checked={k === i}
-              onClick={() => setI(k)}
-              className={cx('inline-flex h-8 items-center rounded-full px-3 text-xs font-semibold transition', k === i ? 'bg-ink text-card' : 'bg-card text-muted ring-1 ring-line hover:text-ink')}
-            >
-              {x.language}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <p className="mt-2 text-xs text-muted">
-        {p.variants.length === 1 && <>{v.language} · </>}
-        {v.pages} pages · {pubSize(v.bytes)}
-      </p>
-      {/* Languages that exist but aren't uploaded here — in the FA folder (like VideoView's specs). */}
-      {p.info.otherLanguages && p.info.otherLanguages.length > 0 && (
-        <p className="mt-1 text-[11px] text-faint">Also in the FA folder: {p.info.otherLanguages.join(', ')}</p>
-      )}
-      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-        <a href={pubDownloadUrl(v, `${p.title} ${v.language}.pdf`)} className={cx(btn, 'bg-rmit-red font-bold text-white shadow-md shadow-rmit-red/25 hover:bg-rmit-red/90')}>
-          <Download className="h-3.5 w-3.5" /> Download
-        </a>
-        <button type="button" onClick={() => onRead(i)} className={cx(btn, 'bg-card font-semibold text-ink ring-1 ring-line hover:bg-subtle')}>
-          <BookOpen className="h-3.5 w-3.5" /> Read
-        </button>
-        {/* The SharePoint folder (final artwork), when there is one — like VideoView's FA links. */}
-        {fa && (
-          <a href={fa} target="_blank" rel="noopener noreferrer" title={fa} className={cx(btn, 'bg-card font-semibold text-ink ring-1 ring-line hover:bg-subtle')}>
-            <FolderOpen className="h-3.5 w-3.5" /> FA folder
-          </a>
-        )}
-      </div>
-    </article>
+    <button type="button" onClick={onOpen} className="group flex min-w-0 flex-col text-left">
+      <span className="relative block aspect-[640/906] overflow-hidden rounded-xl bg-card shadow-md ring-1 ring-line transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl sm:rounded-2xl">
+        <img src={pubUrl(v.cover)} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+      </span>
+      {meta && <span className="mt-3 text-[10px] font-bold uppercase tracking-[0.12em] text-faint sm:text-[11px]">{meta}</span>}
+      <span className={cx('text-sm font-semibold leading-snug transition group-hover:text-rmit-red sm:text-base', meta ? 'mt-1' : 'mt-3')}>{p.title}</span>
+      <span className="mt-1 text-xs text-muted">
+        {p.variants.length > 1 ? `${p.variants.length} languages` : v.language} · {v.pages} pages · {pubSize(v.bytes)}
+      </span>
+    </button>
   )
 }
 
-function CardSkeleton() {
+function SignInFirst() {
   return (
-    <div aria-hidden className="flex flex-col">
-      <div className="aspect-[640/906] animate-pulse rounded-2xl bg-navy-50 dark:bg-subtle" />
-      <span className="mt-4 h-2.5 w-24 animate-pulse rounded-full bg-navy-100 dark:bg-line" />
-      <span className="mt-2.5 h-4 w-3/4 animate-pulse rounded-full bg-navy-100 dark:bg-line" />
-      <span className="mt-3 h-9 w-40 animate-pulse rounded-full bg-navy-100 dark:bg-line" />
+    <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-surface px-6 text-center text-ink">
+      <p className="text-lg font-semibold">Sign in to manage PublicationView.</p>
+      <Link to="/publications" className="text-sm font-semibold text-muted underline underline-offset-4 hover:text-ink">
+        Back to PublicationView
+      </Link>
     </div>
   )
 }

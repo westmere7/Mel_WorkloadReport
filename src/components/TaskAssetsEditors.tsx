@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, ChevronsUpDown, ExternalLink, ImagePlus, Loader2, Play, Plus, Trash2, Video, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronsUpDown, ExternalLink, FileText, ImagePlus, Loader2, Play, Plus, Trash2, Video, X } from 'lucide-react'
 import type { AssetLine, PublicationInfo, ShowcaseVideo, TaskImage } from '../types'
 import { pubSize, pubUrl } from '../lib/publications'
+import { AddPdf } from './pub/AddPdf'
+import { useStore } from '../data/store'
 import { VideoCategoryPicker } from './VideoCategoryChips'
 import { VideoSpecsPicker, type Specs } from './VideoSpecs'
 import { ClearButton } from './ui/ClearButton'
@@ -330,6 +332,8 @@ function LineCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const [videoOpen, setVideoOpen] = useState(false)
+  // PDFs (PublicationView): the panel shows once the line has one, or "PDF" is pressed.
+  const [pdfOpen, setPdfOpen] = useState(false)
   const [vUrl, setVUrl] = useState('')
   const vRef = useRef<HTMLInputElement>(null)
   const [vErr, setVErr] = useState<string | null>(null)
@@ -462,6 +466,16 @@ function LineCard({
           <Video className="h-4 w-4" />
           <span className="hidden md:inline">Video link</span>
         </button>
+        <button
+          type="button"
+          disabled={pdfOpen || (line.publications?.length ?? 0) > 0}
+          onClick={() => setPdfOpen(true)}
+          title="Add a PDF — this line becomes a publication on PublicationView"
+          className={demoBtn}
+        >
+          <FileText className="h-4 w-4" />
+          <span className="hidden md:inline">PDF</span>
+        </button>
         <input
           ref={fileRef}
           type="file"
@@ -552,7 +566,7 @@ function LineCard({
       )}
 
       {/* PDFs: this line is a publication (PublicationView) — its language versions and details. */}
-      {(line.publications?.length ?? 0) > 0 && <PublicationPanel line={line} update={update} />}
+      {((line.publications?.length ?? 0) > 0 || pdfOpen) && <PublicationPanel line={line} update={update} onEmpty={() => setPdfOpen(false)} />}
 
       {videoOpen && (
         <div className="ml-8 mt-2 space-y-1">
@@ -637,7 +651,7 @@ function LineCard({
  * is the default. Edit the languages, the order, and the publication's details; remove a PDF.
  * (Adding PDFs comes with uploads.)
  */
-function PublicationPanel({ line, update }: { line: AssetLine; update: (patch: Partial<AssetLine>) => void }) {
+function PublicationPanel({ line, update, onEmpty }: { line: AssetLine; update: (patch: Partial<AssetLine>) => void; onEmpty?: () => void }) {
   const pubs = line.publications ?? []
   const info = line.publication ?? {}
   const setInfo = (patch: Partial<PublicationInfo>) => {
@@ -647,16 +661,24 @@ function PublicationPanel({ line, update }: { line: AssetLine; update: (patch: P
   }
   const setFile = (id: string, language: string) => update({ publications: pubs.map((p) => (p.id === id ? { ...p, language } : p)) })
   const makeDefault = (id: string) => update({ publications: [...pubs.filter((p) => p.id === id), ...pubs.filter((p) => p.id !== id)] })
-  const remove = (id: string) => update({ publications: pubs.filter((p) => p.id !== id) })
+  const remove = (id: string) => {
+    const left = pubs.filter((p) => p.id !== id)
+    update({ publications: left })
+    if (!left.length) onEmpty?.()
+  }
   // Typed as text, kept as a list (committed on leaving the field).
   const [langs, setLangs] = useState((info.otherLanguages ?? []).join(', '))
   useEffect(() => setLangs((info.otherLanguages ?? []).join(', ')), [line.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const field = 'h-9 w-full rounded-lg border border-line bg-card px-2.5 text-sm text-ink outline-none placeholder:text-faint focus:border-ink/40'
+  // PublicationView's categories (its Settings).
+  const { settings } = useStore()
+  const cats = settings.publicationView?.categories ?? []
 
   return (
     <div className="ml-8 mt-3 rounded-xl border border-line bg-card p-3">
       <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-faint">
         Publication · {pubs.length} PDF{pubs.length === 1 ? '' : 's'}
+        {pubs.length === 0 && <span className="ml-2 font-medium normal-case tracking-normal">— upload a PDF; each one is a language version</span>}
       </p>
       <div className="mt-2.5 flex flex-wrap items-start gap-3">
         {pubs.map((p, i) => (
@@ -688,10 +710,28 @@ function PublicationPanel({ line, update }: { line: AssetLine; update: (patch: P
             )}
           </div>
         ))}
-        <div className="flex aspect-[640/906] w-[104px] items-center justify-center rounded-lg border-2 border-dashed border-line px-2 text-center text-[11px] leading-snug text-faint">
-          Adding PDFs is coming next
-        </div>
+        {/* Upload another language version (cover made from page 1). */}
+        <AddPdf title={line.name} defaultLanguage={pubs.length ? '' : 'English'} onAdded={(f) => update({ publications: [...pubs, f] })} />
       </div>
+      {cats.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-[11px] font-semibold text-faint">Categories</span>
+          {cats.map((c) => {
+            const on = info.categories?.includes(c.id) ?? false
+            return (
+              <button
+                key={c.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setInfo({ categories: on ? (info.categories ?? []).filter((x) => x !== c.id) : [...(info.categories ?? []), c.id] })}
+                className={cx('rounded-full px-2.5 py-1 text-xs font-semibold transition', on ? 'bg-ink text-card' : 'bg-subtle text-muted hover:text-ink')}
+              >
+                {c.name}
+              </button>
+            )
+          })}
+        </div>
+      )}
       <div className="mt-3 grid gap-2 sm:grid-cols-[7rem_minmax(0,1fr)]">
         <textarea
           value={info.description ?? ''}

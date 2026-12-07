@@ -200,6 +200,20 @@ export interface AssetLine {
   publication?: PublicationInfo
 }
 
+/** A publication added straight to PublicationView (not on any task). */
+export interface StandalonePublication {
+  id: string
+  title: string
+  /** SharePoint (final artwork) folder; '' = none. */
+  faUrl: string
+  info: PublicationInfo
+  /** Its PDFs — one per language; the first is the default. */
+  variants: PublicationFile[]
+  addedAt: string
+  /** Who added it (the signed-in username). */
+  addedBy?: string
+}
+
 /** One PDF of a publication — a language version — stored in Cloudflare R2. */
 export interface PublicationFile {
   id: string
@@ -225,6 +239,8 @@ export interface PublicationInfo {
   audience?: string
   /** Languages that exist in the FA folder but aren't uploaded here. */
   otherLanguages?: string[]
+  /** PublicationView categories (ids). */
+  categories?: string[]
 }
 
 /** A task's asset lines (stored in `tasks.links`). */
@@ -407,6 +423,19 @@ export interface AppSettings {
   videoHub: VideoHubPrefs
   /** Videos added straight to the hub (not on a task) — the hub's own Settings. */
   hubVideos: StandaloneVideo[]
+  /** Publications added straight to PublicationView (not on a task) — its own Settings. */
+  publications: StandalonePublication[]
+  /** PublicationView's title, description and categories (its Settings). */
+  publicationView: PublicationViewPrefs
+}
+
+/** PublicationView's own settings. */
+export interface PublicationViewPrefs {
+  /** The big heading on the page ('' = the default). */
+  title: string
+  description: string
+  /** In display order; publications pick from these. */
+  categories: { id: string; name: string }[]
 }
 
 /** Empty breakdown helper. */
