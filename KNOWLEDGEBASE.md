@@ -1848,3 +1848,7 @@ unchanged (16:9 cards).
 **v0.32.1 — Home rows.** Row cards are tiles too (`VideoCard tile inRow`): height = a 16:9 card of the
 row width (`--cw × 9/16`), width = that × the video's ratio; hover overlay as in the masonry (tall
 tiles: 3-line title, smaller text).
+
+**v0.32.2 — Home = one masonry.** The Latest + per-category sideways rows are gone (`Row`,
+`useDragScroll`, `ArrowBtn`, `LATEST_COUNT` removed); Home shows the cover, then "All videos (n)"
+in `<Masonry>`, newest first. Categories stay in the sidebar / phone chips.

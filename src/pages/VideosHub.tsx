@@ -29,7 +29,7 @@ import {
 } from 'lucide-react'
 import { YtPlayer } from '../components/hub/YtPlayer'
 import { VideoDetail } from '../components/hub/VideoDetail'
-import { UNCATEGORISED, byDate, coverPool, useHubVideos, type HubVideo } from '../lib/hubVideos'
+import { UNCATEGORISED, coverPool, useHubVideos, type HubVideo } from '../lib/hubVideos'
 import { useStore } from '../data/store'
 import type { VideoHubPrefs } from '../types'
 import { MIcon } from '../components/ui/MIcon'
@@ -66,7 +66,6 @@ const TOUCH = typeof window !== 'undefined' && !!window.matchMedia?.('(hover: no
 
 /** Where previews start, past studio slates and rating cards. */
 const PREVIEW_START = 10
-const LATEST_COUNT = 12
 const FEATURED_COUNT = 8
 const RECENT_MAX = 4
 const MENU_KEY = 'mwr.hub.menu'
@@ -1069,12 +1068,13 @@ export function VideosHubPage() {
               )}
             </section>
           ) : (
-            <div className="relative z-10 mt-8 space-y-12">
-              <Row title="Latest" videos={videos.slice(0, LATEST_COUNT)} onOpen={openVideo} />
-              {categories.map((c) => (
-                <Row key={c.name} title={c.name} videos={videos.filter((v) => v.categories.includes(c.name)).sort(byDate)} onOpen={openVideo} onSeeAll={() => setCategory(c.name)} />
-              ))}
-            </div>
+            // Home: every video, newest first, in one masonry (each at its own shape) — no sideways rows.
+            <section className="relative z-10 mt-9">
+              <h3 className="text-2xl font-semibold tracking-tight">
+                All videos <span className="ml-2 text-sm font-medium text-muted">{videos.length}</span>
+              </h3>
+              <Masonry videos={videos} onOpen={openVideo} scale={THUMB_SCALE[settings.videoHub?.thumbSize ?? 'medium']} />
+            </section>
           )}
         </div>
         )}
@@ -1212,105 +1212,6 @@ function DockBtn({ active, label, onClick, children }: { active?: boolean; label
       {children}
     </button>
   )
-}
-
-/** One horizontally scrolling row, with arrow buttons on hover. */
-function Row({ title, videos, onOpen, onSeeAll }: { title: string; videos: HubVideo[]; onOpen: (v: HubVideo) => void; onSeeAll?: () => void }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [edges, setEdges] = useState({ start: true, end: false })
-  const update = () => {
-    const el = ref.current
-    if (!el) return
-    setEdges({ start: el.scrollLeft <= 4, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 4 })
-  }
-  useEffect(update, [videos])
-  const drag = useDragScroll(ref)
-  const scroll = (dir: 1 | -1) => ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.85, behavior: 'smooth' })
-  if (!videos.length) return null
-  return (
-    // --cw: the card width (rows only) — the arrows centre on it.
-    <section className="group/row relative [--cw:58vw] sm:[--cw:calc(340px*var(--thumb,1))] xl:[--cw:calc(380px*var(--thumb,1))] [@media(min-width:1900px)]:[--cw:calc(420px*var(--thumb,1))]">
-      <div className="flex items-baseline justify-between px-1">
-        <h3 className="text-2xl font-semibold tracking-tight">{title}</h3>
-        {onSeeAll && (
-          <button type="button" onClick={onSeeAll} className="text-[15px] font-medium text-muted transition hover:text-rmit-red">
-            See all
-          </button>
-        )}
-      </div>
-      {/* py leaves room for a card to lift on hover inside the scroller. */}
-      <div ref={ref} onScroll={update} {...drag} className="hub-row mt-1 flex snap-x gap-4 overflow-x-auto scroll-smooth py-4 sm:gap-7">
-        {videos.map((v) => (
-          <VideoCard key={v.key} v={v} onOpen={onOpen} tile inRow />
-        ))}
-      </div>
-      {!edges.start && <ArrowBtn side="left" onClick={() => scroll(-1)} />}
-      {!edges.end && <ArrowBtn side="right" onClick={() => scroll(1)} />}
-    </section>
-  )
-}
-
-/**
- * Drag a row sideways with the mouse (touch already swipes natively). Snapping and smooth
- * scrolling pause while dragging; a drag of more than a few px swallows the click that
- * ends it, so letting go over a card never opens it.
- */
-function useDragScroll(ref: React.RefObject<HTMLDivElement>) {
-  const st = useRef<{ x: number; left: number; moved: boolean; id: number } | null>(null)
-  const end = () => {
-    const el = ref.current
-    const s = st.current
-    st.current = null
-    if (!el || !s) return
-    el.style.cursor = ''
-    if (s.moved) {
-      // Settle on the nearest card, so a row never rests with a card cut in half
-      // (browsers don't re-snap on their own when snapping is switched back on).
-      const cards = [...el.children] as HTMLElement[]
-      const base = cards[0]?.offsetLeft ?? 0
-      const nearest = cards.reduce((best, c) => (Math.abs(c.offsetLeft - base - el.scrollLeft) < Math.abs(best - el.scrollLeft) ? c.offsetLeft - base : best), 0)
-      el.style.scrollBehavior = ''
-      el.scrollTo({ left: nearest, behavior: 'smooth' })
-      window.setTimeout(() => (el.style.scrollSnapType = ''), 450)
-    } else {
-      el.style.scrollSnapType = ''
-      el.style.scrollBehavior = ''
-    }
-    if (s.moved) {
-      // Swallow the click this drag ends with (fires right after pointerup).
-      const stop = (e: MouseEvent) => {
-        e.stopPropagation()
-        e.preventDefault()
-      }
-      el.addEventListener('click', stop, { capture: true, once: true })
-      window.setTimeout(() => el.removeEventListener('click', stop, { capture: true }), 0)
-    }
-  }
-  return {
-    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
-      if (e.pointerType !== 'mouse' || e.button !== 0 || !ref.current) return
-      st.current = { x: e.clientX, left: ref.current.scrollLeft, moved: false, id: e.pointerId }
-    },
-    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
-      const el = ref.current
-      const s = st.current
-      if (!el || !s) return
-      const dx = e.clientX - s.x
-      if (!s.moved && Math.abs(dx) < 6) return
-      if (!s.moved) {
-        s.moved = true
-        el.setPointerCapture(s.id)
-        el.style.scrollSnapType = 'none'
-        el.style.scrollBehavior = 'auto'
-        el.style.cursor = 'grabbing'
-      }
-      el.scrollLeft = s.left - dx
-    },
-    onPointerUp: end,
-    onPointerCancel: end,
-    // Images and links would otherwise start the browser's own drag-and-drop.
-    onDragStart: (e: React.DragEvent) => e.preventDefault(),
-  }
 }
 
 interface AdvFilters {
@@ -1492,24 +1393,6 @@ function SideSkeleton({ collapsed }: { collapsed: boolean }) {
         </div>
       ))}
     </div>
-  )
-}
-
-function ArrowBtn({ side, onClick }: { side: 'left' | 'right'; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={side === 'left' ? 'Scroll left' : 'Scroll right'}
-      className={cx(
-        // Centred on the thumbnails (heading + row padding + half a 16:9 card), not the title below,
-        // and on the row's cut-off edge (the section's edge; half the 40px button outside it).
-        'absolute top-[calc(2rem+0.25rem+1rem+var(--cw)*9/32)] z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-card text-ink opacity-0 shadow-[0_6px_20px_rgba(0,0,0,0.35)] ring-2 ring-line transition hover:bg-ink hover:text-card group-hover/row:opacity-100',
-        side === 'left' ? '-left-5' : '-right-5',
-      )}
-    >
-      {side === 'left' ? <ChevronLeft className="h-5 w-5" strokeWidth={2.5} /> : <ChevronRight className="h-5 w-5" strokeWidth={2.5} />}
-    </button>
   )
 }
 
