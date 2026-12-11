@@ -1063,11 +1063,7 @@ export function VideosHubPage() {
                 </span>
               </h3>
               {filtered.length ? (
-                <div className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(min(100%,calc(340px*var(--thumb,1))),1fr))] gap-x-7 gap-y-10">
-                  {filtered.map((v) => (
-                    <VideoCard key={v.key} v={v} onOpen={openVideo} fluid />
-                  ))}
-                </div>
+                <Masonry videos={filtered} onOpen={openVideo} scale={THUMB_SCALE[settings.videoHub?.thumbSize ?? 'medium']} />
               ) : (
                 <p className="py-10 text-center text-sm text-muted">Nothing matches.</p>
               )}
@@ -1549,7 +1545,55 @@ const PEEK_DELAY = 700
 /** The in-card preview starts almost at once (Settings → VideoView → Hover preview: In card). */
 const INLINE_DELAY = 150
 
-function VideoCard({ v, onOpen, fluid }: { v: HubVideo; onOpen: (v: HubVideo) => void; fluid?: boolean }) {
+/**
+ * The grid views (a category, a search, filters) as MASONRY: equal-width columns, each tile
+ * shaped exactly like its video (its `ratio`; 16:9 until known), dropped into the shortest
+ * column so the columns stay level — every size shows whole, no gaps, no crops. Column width
+ * follows the Thumbnail size setting (~340px at Medium).
+ */
+function Masonry({ videos, onOpen, scale }: { videos: HubVideo[]; onOpen: (v: HubVideo) => void; scale: number }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const GAP = TOUCH ? 14 : 22
+  const cols = width ? Math.max(TOUCH && width < 600 ? 2 : 1, Math.floor((width + GAP) / (300 * scale + GAP))) : 1
+  const colW = width ? (width - GAP * (cols - 1)) / cols : 0
+  const columns = useMemo(() => {
+    const out: HubVideo[][] = Array.from({ length: cols }, () => [])
+    const heights = Array<number>(cols).fill(0)
+    for (const v of videos) {
+      let c = 0
+      for (let i = 1; i < cols; i++) if (heights[i] < heights[c] - 1) c = i
+      out[c].push(v)
+      // Tile height (+ the caption phones show under it) + the gap.
+      heights[c] += colW / (v.ratio ?? 16 / 9) + (TOUCH ? 44 : 0) + GAP
+    }
+    return out
+  }, [videos, cols, colW, GAP])
+  return (
+    <div ref={ref} className="mt-6 flex items-start" style={{ gap: GAP }}>
+      {columns.map((col, i) => (
+        <div key={i} className="flex min-w-0 flex-1 flex-col" style={{ gap: GAP }}>
+          {col.map((v) => (
+            <VideoCard key={v.key} v={v} onOpen={onOpen} tile />
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Small actions inside a masonry tile's hover caption. */
+const TILE_PILL =
+  'pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur transition hover:bg-white/30'
+
+function VideoCard({ v, onOpen, fluid, tile }: { v: HubVideo; onOpen: (v: HubVideo) => void; fluid?: boolean; tile?: boolean }) {
   const openTask = useContext(OpenTaskContext)
   const actions = useContext(CardActionsContext)
   const { settings } = useStore()
@@ -1580,8 +1624,16 @@ function VideoCard({ v, onOpen, fluid }: { v: HubVideo; onOpen: (v: HubVideo) =>
   useEffect(() => () => window.clearTimeout(timer.current), [])
   return (
     // Pressing (to drag the row) cancels a pending peek.
-    <div onMouseEnter={start} onMouseLeave={stop} onPointerDown={cancel} className={cx('group shrink-0 snap-start', fluid ? 'w-full' : 'w-[var(--cw)]')}>
-      <div ref={box} className="relative aspect-video overflow-hidden rounded-[1.6rem] bg-subtle transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl">
+    <div onMouseEnter={start} onMouseLeave={stop} onPointerDown={cancel} className={cx('group shrink-0', tile ? 'w-full' : cx('snap-start', fluid ? 'w-full' : 'w-[var(--cw)]'))}>
+      <div
+        ref={box}
+        // Tiles take the video's own shape (masonry); row cards are 16:9.
+        style={tile ? { aspectRatio: v.ratio ?? 16 / 9 } : undefined}
+        className={cx(
+          'relative overflow-hidden bg-subtle transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl',
+          tile ? 'rounded-[1.2rem]' : 'aspect-video rounded-[1.6rem]',
+        )}
+      >
         {/* 16:9 crops away the bars YouTube's 4:3 thumbnails carry. */}
         <button
           type="button"
@@ -1614,22 +1666,49 @@ function VideoCard({ v, onOpen, fluid }: { v: HubVideo; onOpen: (v: HubVideo) =>
             </button>
           </>
         )}
+        {/* Tiles: the title, date and links appear only on hover, over a soft shade at the bottom. */}
+        {tile && !TOUCH && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] bg-gradient-to-t from-black/80 via-black/40 to-transparent px-4 pb-3.5 pt-14 opacity-0 transition duration-300 group-hover:opacity-100">
+            <p className="line-clamp-2 text-[15px] font-semibold leading-snug text-white">{v.title}</p>
+            <p className="mt-0.5 text-xs text-white/70">
+              {v.category} · {formatDate(v.date)}
+            </p>
+            {(v.faUrl || v.taskId) && (
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {v.faUrl && (
+                  <a href={v.faUrl} target="_blank" rel="noopener noreferrer" title={v.faUrl} className={TILE_PILL}>
+                    <FolderOpen className="h-3.5 w-3.5" /> FA folder
+                  </a>
+                )}
+                {v.taskId && (
+                  <button type="button" onClick={() => openTask(v.taskId!)} title={`Open task: ${v.taskName}`} className={TILE_PILL}>
+                    <ClipboardList className="h-3.5 w-3.5" /> Task
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
         {/* On hover: the FA folder (left) and the task it came from (right). */}
-        {v.faUrl && (
+        {!tile && v.faUrl && (
           <a href={v.faUrl} target="_blank" rel="noopener noreferrer" title={v.faUrl} className={cx(CARD_PILL, 'left-2.5')}>
             <FolderOpen className="h-3.5 w-3.5" /> Open FA folder
           </a>
         )}
-        {v.taskId && (
+        {!tile && v.taskId && (
           <button type="button" onClick={() => openTask(v.taskId!)} title={`Open task: ${v.taskName}`} className={cx(CARD_PILL, 'right-2.5')}>
             <ClipboardList className="h-3.5 w-3.5" /> Open task
           </button>
         )}
       </div>
-      <button type="button" onClick={() => onOpen(v)} title={v.title} className="mt-3.5 block w-full px-1 text-left">
-        <span className="block truncate text-base font-semibold text-ink transition group-hover:text-rmit-red">{v.title}</span>
-        <span className="mt-1 block truncate text-sm text-muted">{formatDate(v.date)}</span>
-      </button>
+      {/* Row cards: the title and date underneath. Tiles show them on hover — except on touch
+          screens (no hover), where a short caption stays under the tile. */}
+      {(!tile || TOUCH) && (
+        <button type="button" onClick={() => onOpen(v)} title={v.title} className={cx('block w-full px-1 text-left', tile ? 'mt-2' : 'mt-3.5')}>
+          <span className={cx('block truncate font-semibold text-ink transition group-hover:text-rmit-red', tile ? 'text-[13px]' : 'text-base')}>{v.title}</span>
+          <span className={cx('block truncate text-muted', tile ? 'text-[11px]' : 'mt-1 text-sm')}>{formatDate(v.date)}</span>
+        </button>
+      )}
       {peek && <VideoPeek v={v} anchor={peek} onOpen={onOpen} onClose={() => setPeek(null)} />}
     </div>
   )

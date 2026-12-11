@@ -1837,3 +1837,10 @@ takes `ratio` and enlarges its 16:9 frame so the PICTURE covers the box; `compon
 draws stills: with a known ratio it checks (canvas, ytimg allows CORS) whether bars are really in
 the still where they'd be, and zooms just past them (Shorts' stills are often cropped edge to edge
 or blurred-sided — left alone). Shape column: "Landscape 6:5" etc.
+
+**v0.32.0 — masonry grid.** VideosHub grid mode (category / search / filters) renders `<Masonry>`:
+column count = floor((width + gap) / (300·thumbScale + gap)) (phones ≥ 2), each video goes to the
+shortest column by its tile height (colW ÷ ratio, 16:9 until known). `VideoCard tile`: box
+`aspect-ratio: ratio`, no caption under it on hover devices — a bottom gradient overlay shows title,
+category · date and FA / Task pills on hover; touch devices keep a small caption. Home's rows are
+unchanged (16:9 cards).

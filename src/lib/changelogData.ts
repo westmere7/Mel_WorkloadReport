@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.32.0',
+    date: '2026-12-11',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'VideoView: a category, a search or filters now show the videos as a masonry grid — every video at its own shape (wide, tall, square…), packed into balanced columns with no gaps. The title and date appear when you hover (phones keep a short caption).',
+      },
+    ],
+  },
+  {
     version: '0.31.0',
     date: '2026-12-11',
     title: 'No more black bars',
