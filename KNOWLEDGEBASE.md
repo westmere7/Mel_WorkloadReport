@@ -1869,3 +1869,8 @@ videos never span. Caption height 40px is part of every tile's slot.
 masonry grid, shaped row tiles, one-wall Home, mixed order + captions, bigger + two-column feature
 tiles) lives in git history (a092792 … ce1cce7) if wanted again. Exact proportions, `Poster`,
 ratio-aware `YtPlayer` and the full view (v0.31.0) are unchanged.
+
+**v0.32.6 — previews fit inside.** `YtPlayer fit="contain"` (card preview + hover pop-up): when the
+video's ratio differs from the box by >3%, the player is clipped to the picture's own area (centred,
+whole) and a blurred, dimmed copy of the still (`blur-2xl brightness-75 scale-125`) fills the box,
+fading in with the video. The Home cover keeps `fit="cover"`.

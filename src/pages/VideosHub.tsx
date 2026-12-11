@@ -1590,7 +1590,7 @@ function VideoCard({ v, onOpen, fluid }: { v: HubVideo; onOpen: (v: HubVideo) =>
           className="absolute inset-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-rmit-red"
         >
           <Poster videoId={v.videoId} ratio={v.ratio} />
-          {preview && <YtPlayer videoId={v.videoId} ratio={v.ratio} start={PREVIEW_START} muted base={HUGE} crop={1.3} onShown={() => setShowing(true)} className="!bg-transparent" />}
+          {preview && <YtPlayer videoId={v.videoId} ratio={v.ratio} fit="contain" start={PREVIEW_START} muted base={HUGE} crop={1.3} onShown={() => setShowing(true)} className="!bg-transparent" />}
           {preview && !showing && (
             <span className="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-white/10">
               <span className="hub-load block h-full w-1/3 bg-rmit-red" />
@@ -1739,7 +1739,7 @@ function VideoPeek({ v, anchor, onOpen, onClose }: { v: HubVideo; anchor: DOMRec
     >
       <div className="relative aspect-video bg-black">
         <button type="button" onClick={act(() => onOpen(v))} aria-label={`Watch ${v.title}`} className="absolute inset-0 focus-visible:outline-none">
-          <YtPlayer videoId={v.videoId} ratio={v.ratio} start={PREVIEW_START} muted={muted} base={HUGE} crop={1.3} onShown={() => setShowing(true)} />
+          <YtPlayer videoId={v.videoId} ratio={v.ratio} fit="contain" start={PREVIEW_START} muted={muted} base={HUGE} crop={1.3} onShown={() => setShowing(true)} />
           {!showing && (
             <span className="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-white/10">
               <span className="hub-load block h-full w-1/3 bg-rmit-red" />

@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.32.6',
+    date: '2026-12-11',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'VideoView: hovering a vertical (or any non-16:9) video plays it whole in the middle of its card or pop-up, with a blurred copy of the picture around it — the card keeps its shape.',
+      },
+    ],
+  },
+  {
     version: '0.32.5',
     date: '2026-12-11',
     notes: [

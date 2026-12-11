@@ -66,6 +66,7 @@ export function YtPlayer({
   crop = 1.24,
   base = 1280,
   ratio,
+  fit = 'cover',
   bigPoster = false,
   onPlayer,
   onState,
@@ -98,6 +99,10 @@ export function YtPlayer({
    *  16:9 frame with black bars; knowing this, the frame is enlarged so the video ITSELF covers
    *  the box — no bars. Unknown → treated as 16:9. */
   ratio?: number
+  /** 'cover' (default): the video fills the box, cropped. 'contain': a video of another shape plays
+   *  WHOLE in the middle of the box, with a blurred copy of its picture filling the rest (like
+   *  YouTube's own stills) — for previews whose frame mustn't change. */
+  fit?: 'cover' | 'contain'
   /**
    * The width the iframe is actually rendered at before being scaled to fit. YouTube
    * draws its title bar and logo at a fixed pixel size, so rendering big and scaling
@@ -115,6 +120,8 @@ export function YtPlayer({
   const playerRef = useRef<YTPlayer | null>(null)
   const [shown, setShown] = useState(false)
   const [size, setSize] = useState({ w: 0, h: 0 })
+  // 'contain': the area the video's picture takes inside the box (null = it fills the box).
+  const [pic, setPic] = useState<{ w: number; h: number } | null>(null)
   const [posterSrc, setPosterSrc] = useState(ytPoster(videoId, bigPoster))
   // Latest callbacks/props without re-creating the player.
   const live = useRef({ onPlayer, onState, onShown, loop, start, muted, reveal, randomStart })
@@ -132,7 +139,13 @@ export function YtPlayer({
     const r = ratio && ratio > 0 ? ratio : 16 / 9
     const measure = () => {
       const { width, height } = el.getBoundingClientRect()
-      const ph = Math.max(height, width / r) // the picture's height when it covers the box
+      // 'contain' with a differently shaped video: the picture fits inside the box, whole.
+      const inside = fit === 'contain' && height > 0 && Math.abs(r - width / height) / (width / height) > 0.03
+      const area = inside ? { w: Math.min(width, height * r), h: Math.min(width, height * r) / r } : null
+      setPic(area)
+      const bw = area ? area.w : width
+      const bh = area ? area.h : height
+      const ph = Math.max(bh, bw / r) // the picture's height when it covers its area
       // The 16:9 frame that holds a picture that size (narrower videos: same height; wider: same width).
       const w = (r <= 16 / 9 ? (ph * 16) / 9 : ph * r) * crop
       setSize({ w, h: (w * 9) / 16 })
@@ -141,7 +154,7 @@ export function YtPlayer({
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [crop, ratio])
+  }, [crop, ratio, fit])
 
   useEffect(() => {
     setShown(false)
@@ -285,12 +298,27 @@ export function YtPlayer({
 
   return (
     <div ref={boxRef} className={cx('absolute inset-0 overflow-hidden bg-black', className)}>
+      {/* 'contain': a blurred copy of the picture fills the box around the video (fades in with it). */}
+      {pic && (
+        <img
+          src={posterSrc}
+          alt=""
+          aria-hidden
+          className={cx('pointer-events-none absolute inset-0 h-full w-full scale-125 object-cover blur-2xl brightness-75 transition-opacity duration-700', shown ? 'opacity-100' : 'opacity-0')}
+        />
+      )}
+      {/* The video's own area: the whole box, or (contain) just the picture's, centred — clipping YouTube's frame to it. */}
       <div
-        ref={hostRef}
-        aria-hidden
-        className={cx('pointer-events-none absolute left-1/2 top-1/2 origin-center transition-opacity duration-700', shown ? 'opacity-100' : 'opacity-0')}
-        style={{ width: base, height: (base * 9) / 16, transform: `translate(-50%, -50%) scale(${size.w / base || 0})` }}
-      />
+        className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 overflow-hidden"
+        style={pic ? { width: pic.w, height: pic.h } : { width: '100%', height: '100%' }}
+      >
+        <div
+          ref={hostRef}
+          aria-hidden
+          className={cx('absolute left-1/2 top-1/2 origin-center transition-opacity duration-700', shown ? 'opacity-100' : 'opacity-0')}
+          style={{ width: base, height: (base * 9) / 16, transform: `translate(-50%, -50%) scale(${size.w / base || 0})` }}
+        />
+      </div>
       <Poster
         videoId={videoId}
         ratio={ratio}
