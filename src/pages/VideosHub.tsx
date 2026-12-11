@@ -29,7 +29,7 @@ import {
 } from 'lucide-react'
 import { YtPlayer } from '../components/hub/YtPlayer'
 import { VideoDetail } from '../components/hub/VideoDetail'
-import { UNCATEGORISED, coverPool, useHubVideos, type HubVideo } from '../lib/hubVideos'
+import { UNCATEGORISED, byDate, coverPool, useHubVideos, type HubVideo } from '../lib/hubVideos'
 import { useStore } from '../data/store'
 import type { VideoHubPrefs } from '../types'
 import { MIcon } from '../components/ui/MIcon'
@@ -66,6 +66,7 @@ const TOUCH = typeof window !== 'undefined' && !!window.matchMedia?.('(hover: no
 
 /** Where previews start, past studio slates and rating cards. */
 const PREVIEW_START = 10
+const LATEST_COUNT = 12
 const FEATURED_COUNT = 8
 const RECENT_MAX = 4
 const MENU_KEY = 'mwr.hub.menu'
@@ -307,17 +308,6 @@ export function VideosHubPage() {
   }, [defaultTheme, loading])
   // Leaving VideoView (back to the dashboard): VideoView's theme mustn't stick there.
   useEffect(() => () => restoreAppTheme(), [])
-  // Home's wall: a fresh mix each visit (so wide, tall and square videos sit side by side), stable
-  // while browsing — each video keeps its place (a seeded order by key), whatever loads later.
-  const [mixSeed] = useState(() => Math.floor(Math.random() * 2 ** 31))
-  const shuffled = useMemo(() => {
-    const score = (key: string) => {
-      let h = mixSeed
-      for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 2654435761) >>> 0
-      return h
-    }
-    return [...videos].sort((a, b) => score(a.key) - score(b.key))
-  }, [videos, mixSeed])
   const categoryIcon = (name: string) =>
     settings.videoCategories?.find((c) => c.name === name)?.icon ?? (name === UNCATEGORISED ? 'category' : 'movie')
   const categories = useMemo(() => {
@@ -1073,19 +1063,22 @@ export function VideosHubPage() {
                 </span>
               </h3>
               {filtered.length ? (
-                <Masonry videos={filtered} onOpen={openVideo} scale={THUMB_SCALE[settings.videoHub?.thumbSize ?? 'medium']} />
+                <div className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(min(100%,calc(340px*var(--thumb,1))),1fr))] gap-x-7 gap-y-10">
+                  {filtered.map((v) => (
+                    <VideoCard key={v.key} v={v} onOpen={openVideo} fluid />
+                  ))}
+                </div>
               ) : (
                 <p className="py-10 text-center text-sm text-muted">Nothing matches.</p>
               )}
             </section>
           ) : (
-            // Home: every video, newest first, in one masonry (each at its own shape) — no sideways rows.
-            <section className="relative z-10 mt-9">
-              <h3 className="text-2xl font-semibold tracking-tight">
-                All videos <span className="ml-2 text-sm font-medium text-muted">{videos.length}</span>
-              </h3>
-              <Masonry videos={shuffled} onOpen={openVideo} scale={THUMB_SCALE[settings.videoHub?.thumbSize ?? 'medium']} />
-            </section>
+            <div className="relative z-10 mt-8 space-y-12">
+              <Row title="Latest" videos={videos.slice(0, LATEST_COUNT)} onOpen={openVideo} />
+              {categories.map((c) => (
+                <Row key={c.name} title={c.name} videos={videos.filter((v) => v.categories.includes(c.name)).sort(byDate)} onOpen={openVideo} onSeeAll={() => setCategory(c.name)} />
+              ))}
+            </div>
           )}
         </div>
         )}
@@ -1223,6 +1216,105 @@ function DockBtn({ active, label, onClick, children }: { active?: boolean; label
       {children}
     </button>
   )
+}
+
+/** One horizontally scrolling row, with arrow buttons on hover. */
+function Row({ title, videos, onOpen, onSeeAll }: { title: string; videos: HubVideo[]; onOpen: (v: HubVideo) => void; onSeeAll?: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [edges, setEdges] = useState({ start: true, end: false })
+  const update = () => {
+    const el = ref.current
+    if (!el) return
+    setEdges({ start: el.scrollLeft <= 4, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 4 })
+  }
+  useEffect(update, [videos])
+  const drag = useDragScroll(ref)
+  const scroll = (dir: 1 | -1) => ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.85, behavior: 'smooth' })
+  if (!videos.length) return null
+  return (
+    // --cw: the card width (rows only) — the arrows centre on it.
+    <section className="group/row relative [--cw:58vw] sm:[--cw:calc(340px*var(--thumb,1))] xl:[--cw:calc(380px*var(--thumb,1))] [@media(min-width:1900px)]:[--cw:calc(420px*var(--thumb,1))]">
+      <div className="flex items-baseline justify-between px-1">
+        <h3 className="text-2xl font-semibold tracking-tight">{title}</h3>
+        {onSeeAll && (
+          <button type="button" onClick={onSeeAll} className="text-[15px] font-medium text-muted transition hover:text-rmit-red">
+            See all
+          </button>
+        )}
+      </div>
+      {/* py leaves room for a card to lift on hover inside the scroller. */}
+      <div ref={ref} onScroll={update} {...drag} className="hub-row mt-1 flex snap-x gap-4 overflow-x-auto scroll-smooth py-4 sm:gap-7">
+        {videos.map((v) => (
+          <VideoCard key={v.key} v={v} onOpen={onOpen} />
+        ))}
+      </div>
+      {!edges.start && <ArrowBtn side="left" onClick={() => scroll(-1)} />}
+      {!edges.end && <ArrowBtn side="right" onClick={() => scroll(1)} />}
+    </section>
+  )
+}
+
+/**
+ * Drag a row sideways with the mouse (touch already swipes natively). Snapping and smooth
+ * scrolling pause while dragging; a drag of more than a few px swallows the click that
+ * ends it, so letting go over a card never opens it.
+ */
+function useDragScroll(ref: React.RefObject<HTMLDivElement>) {
+  const st = useRef<{ x: number; left: number; moved: boolean; id: number } | null>(null)
+  const end = () => {
+    const el = ref.current
+    const s = st.current
+    st.current = null
+    if (!el || !s) return
+    el.style.cursor = ''
+    if (s.moved) {
+      // Settle on the nearest card, so a row never rests with a card cut in half
+      // (browsers don't re-snap on their own when snapping is switched back on).
+      const cards = [...el.children] as HTMLElement[]
+      const base = cards[0]?.offsetLeft ?? 0
+      const nearest = cards.reduce((best, c) => (Math.abs(c.offsetLeft - base - el.scrollLeft) < Math.abs(best - el.scrollLeft) ? c.offsetLeft - base : best), 0)
+      el.style.scrollBehavior = ''
+      el.scrollTo({ left: nearest, behavior: 'smooth' })
+      window.setTimeout(() => (el.style.scrollSnapType = ''), 450)
+    } else {
+      el.style.scrollSnapType = ''
+      el.style.scrollBehavior = ''
+    }
+    if (s.moved) {
+      // Swallow the click this drag ends with (fires right after pointerup).
+      const stop = (e: MouseEvent) => {
+        e.stopPropagation()
+        e.preventDefault()
+      }
+      el.addEventListener('click', stop, { capture: true, once: true })
+      window.setTimeout(() => el.removeEventListener('click', stop, { capture: true }), 0)
+    }
+  }
+  return {
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || !ref.current) return
+      st.current = { x: e.clientX, left: ref.current.scrollLeft, moved: false, id: e.pointerId }
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+      const el = ref.current
+      const s = st.current
+      if (!el || !s) return
+      const dx = e.clientX - s.x
+      if (!s.moved && Math.abs(dx) < 6) return
+      if (!s.moved) {
+        s.moved = true
+        el.setPointerCapture(s.id)
+        el.style.scrollSnapType = 'none'
+        el.style.scrollBehavior = 'auto'
+        el.style.cursor = 'grabbing'
+      }
+      el.scrollLeft = s.left - dx
+    },
+    onPointerUp: end,
+    onPointerCancel: end,
+    // Images and links would otherwise start the browser's own drag-and-drop.
+    onDragStart: (e: React.DragEvent) => e.preventDefault(),
+  }
 }
 
 interface AdvFilters {
@@ -1407,6 +1499,24 @@ function SideSkeleton({ collapsed }: { collapsed: boolean }) {
   )
 }
 
+function ArrowBtn({ side, onClick }: { side: 'left' | 'right'; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={side === 'left' ? 'Scroll left' : 'Scroll right'}
+      className={cx(
+        // Centred on the thumbnails (heading + row padding + half a 16:9 card), not the title below,
+        // and on the row's cut-off edge (the section's edge; half the 40px button outside it).
+        'absolute top-[calc(2rem+0.25rem+1rem+var(--cw)*9/32)] z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-card text-ink opacity-0 shadow-[0_6px_20px_rgba(0,0,0,0.35)] ring-2 ring-line transition hover:bg-ink hover:text-card group-hover/row:opacity-100',
+        side === 'left' ? '-left-5' : '-right-5',
+      )}
+    >
+      {side === 'left' ? <ChevronLeft className="h-5 w-5" strokeWidth={2.5} /> : <ChevronRight className="h-5 w-5" strokeWidth={2.5} />}
+    </button>
+  )
+}
+
 /**
  * A video card: the video, then its title and date underneath (one line each, cut with an
  * ellipsis). With a mouse, resting on a card for a moment fades in a PEEK over it — a bigger
@@ -1439,80 +1549,7 @@ const PEEK_DELAY = 700
 /** The in-card preview starts almost at once (Settings → VideoView → Hover preview: In card). */
 const INLINE_DELAY = 150
 
-/**
- * The grid views (a category, a search, filters) as MASONRY: equal-width columns, each tile
- * shaped exactly like its video (its `ratio`; 16:9 until known), dropped into the shortest
- * column so the columns stay level — every size shows whole, no gaps, no crops. Column width
- * follows the Thumbnail size setting (~340px at Medium).
- */
-function Masonry({ videos, onOpen, scale }: { videos: HubVideo[]; onOpen: (v: HubVideo) => void; scale: number }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(0)
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  const GAP = TOUCH ? 16 : 26
-  const CAPTION = 40 // the small caption under each tile
-  const cols = width ? Math.max(TOUCH && width < 600 ? 2 : 1, Math.floor((width + GAP) / (380 * scale + GAP))) : 1
-  const colW = width ? (width - GAP * (cols - 1)) / cols : 0
-  // Placement: each video into the shortest column; some wide / square ones (about 1 in 4, the same
-  // ones every time) become FEATURE tiles two columns wide — only where two neighbouring columns end
-  // at nearly the same height, so no real holes open up. Tall videos stay one column wide.
-  const layout = useMemo(() => {
-    const heights = Array<number>(cols).fill(0)
-    const items: { v: HubVideo; x: number; y: number; w: number }[] = []
-    const hash = (k: string) => {
-      let h = 2166136261
-      for (let i = 0; i < k.length; i++) h = Math.imul(h ^ k.charCodeAt(i), 16777619) >>> 0
-      return h
-    }
-    for (const v of videos) {
-      const r = v.ratio ?? 16 / 9
-      if (cols >= 2 && r >= 0.95 && hash(v.key) % 100 < 26) {
-        let best = -1
-        let bestTop = Infinity
-        for (let i = 0; i < cols - 1; i++) {
-          const top = Math.max(heights[i], heights[i + 1])
-          if (Math.abs(heights[i] - heights[i + 1]) < colW * 0.2 && top < bestTop) {
-            best = i
-            bestTop = top
-          }
-        }
-        if (best >= 0) {
-          const w = colW * 2 + GAP
-          items.push({ v, x: best * (colW + GAP), y: bestTop, w })
-          heights[best] = heights[best + 1] = bestTop + w / r + CAPTION + GAP
-          continue
-        }
-      }
-      let c = 0
-      for (let i = 1; i < cols; i++) if (heights[i] < heights[c] - 1) c = i
-      items.push({ v, x: c * (colW + GAP), y: heights[c], w: colW })
-      heights[c] += colW / r + CAPTION + GAP
-    }
-    return { items, height: Math.max(0, ...heights) - GAP }
-  }, [videos, cols, colW, GAP])
-  return (
-    <div ref={ref} className="relative mt-6" style={{ height: width ? layout.height : undefined }}>
-      {width > 0 &&
-        layout.items.map(({ v, x, y, w }) => (
-          <div key={v.key} className="absolute" style={{ left: x, top: y, width: w }}>
-            <VideoCard v={v} onOpen={onOpen} tile />
-          </div>
-        ))}
-    </div>
-  )
-}
-
-/** Small actions inside a masonry tile's hover caption. */
-const TILE_PILL =
-  'pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur transition hover:bg-white/30'
-
-function VideoCard({ v, onOpen, fluid, tile, inRow }: { v: HubVideo; onOpen: (v: HubVideo) => void; fluid?: boolean; tile?: boolean; inRow?: boolean }) {
+function VideoCard({ v, onOpen, fluid }: { v: HubVideo; onOpen: (v: HubVideo) => void; fluid?: boolean }) {
   const openTask = useContext(OpenTaskContext)
   const actions = useContext(CardActionsContext)
   const { settings } = useStore()
@@ -1543,23 +1580,8 @@ function VideoCard({ v, onOpen, fluid, tile, inRow }: { v: HubVideo; onOpen: (v:
   useEffect(() => () => window.clearTimeout(timer.current), [])
   return (
     // Pressing (to drag the row) cancels a pending peek.
-    <div
-      onMouseEnter={start}
-      onMouseLeave={stop}
-      onPointerDown={cancel}
-      // In a row, every tile is as tall as a 16:9 card of the row's width (--cw) and as wide as its video's shape makes it.
-      style={tile && inRow ? { width: `calc(var(--cw) * ${((9 / 16) * (v.ratio ?? 16 / 9)).toFixed(4)})` } : undefined}
-      className={cx('group shrink-0', tile ? (inRow ? 'snap-start' : 'w-full') : cx('snap-start', fluid ? 'w-full' : 'w-[var(--cw)]'))}
-    >
-      <div
-        ref={box}
-        // Tiles take the video's own shape (masonry); row cards are 16:9.
-        style={tile ? { aspectRatio: v.ratio ?? 16 / 9 } : undefined}
-        className={cx(
-          'relative overflow-hidden bg-subtle transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl',
-          tile ? 'rounded-[1.2rem]' : 'aspect-video rounded-[1.6rem]',
-        )}
-      >
+    <div onMouseEnter={start} onMouseLeave={stop} onPointerDown={cancel} className={cx('group shrink-0 snap-start', fluid ? 'w-full' : 'w-[var(--cw)]')}>
+      <div ref={box} className="relative aspect-video overflow-hidden rounded-[1.6rem] bg-subtle transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl">
         {/* 16:9 crops away the bars YouTube's 4:3 thumbnails carry. */}
         <button
           type="button"
@@ -1592,46 +1614,21 @@ function VideoCard({ v, onOpen, fluid, tile, inRow }: { v: HubVideo; onOpen: (v:
             </button>
           </>
         )}
-        {/* Tiles: the title, date and links appear only on hover, over a soft shade at the bottom. */}
-        {tile && !TOUCH && (
-          (v.faUrl || v.taskId) && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] bg-gradient-to-t from-black/60 to-transparent px-3 pb-3 pt-10 opacity-0 transition duration-300 group-hover:opacity-100">
-            {(v.faUrl || v.taskId) && (
-              <div className="flex flex-wrap gap-1.5">
-                {v.faUrl && (
-                  <a href={v.faUrl} target="_blank" rel="noopener noreferrer" title={v.faUrl} className={TILE_PILL}>
-                    <FolderOpen className="h-3.5 w-3.5" /> FA folder
-                  </a>
-                )}
-                {v.taskId && (
-                  <button type="button" onClick={() => openTask(v.taskId!)} title={`Open task: ${v.taskName}`} className={TILE_PILL}>
-                    <ClipboardList className="h-3.5 w-3.5" /> Task
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-          )
-        )}
         {/* On hover: the FA folder (left) and the task it came from (right). */}
-        {!tile && v.faUrl && (
+        {v.faUrl && (
           <a href={v.faUrl} target="_blank" rel="noopener noreferrer" title={v.faUrl} className={cx(CARD_PILL, 'left-2.5')}>
             <FolderOpen className="h-3.5 w-3.5" /> Open FA folder
           </a>
         )}
-        {!tile && v.taskId && (
+        {v.taskId && (
           <button type="button" onClick={() => openTask(v.taskId!)} title={`Open task: ${v.taskName}`} className={cx(CARD_PILL, 'right-2.5')}>
             <ClipboardList className="h-3.5 w-3.5" /> Open task
           </button>
         )}
       </div>
-      {/* Row cards: the title and date underneath. Tiles show them on hover — except on touch
-          screens (no hover), where a short caption stays under the tile. */}
-      {/* The caption, tight under its video (the gap to the next video is wider, so it's clear
-          which caption belongs to which). Tiles: small — title, then category · date. */}
-      <button type="button" onClick={() => onOpen(v)} title={v.title} className={cx('block w-full px-0.5 text-left', tile ? 'mt-1.5' : 'mt-3.5')}>
-        <span className={cx('block truncate font-semibold text-ink transition group-hover:text-rmit-red', tile ? 'text-[13px] leading-snug' : 'text-base')}>{v.title}</span>
-        <span className={cx('block truncate text-muted', tile ? 'text-[11px] leading-snug' : 'mt-1 text-sm')}>{tile ? `${v.category} · ${formatDate(v.date)}` : formatDate(v.date)}</span>
+      <button type="button" onClick={() => onOpen(v)} title={v.title} className="mt-3.5 block w-full px-1 text-left">
+        <span className="block truncate text-base font-semibold text-ink transition group-hover:text-rmit-red">{v.title}</span>
+        <span className="mt-1 block truncate text-sm text-muted">{formatDate(v.date)}</span>
       </button>
       {peek && <VideoPeek v={v} anchor={peek} onOpen={onOpen} onClose={() => setPeek(null)} />}
     </div>

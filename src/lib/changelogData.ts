@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.32.5',
+    date: '2026-12-11',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'VideoView: back to the previous layout for now — Home’s rows and 16:9 cards with titles underneath. Videos still play in a player shaped exactly like them, with no black bars.',
+      },
+    ],
+  },
+  {
     version: '0.32.4',
     date: '2026-12-11',
     notes: [

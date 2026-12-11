@@ -1863,3 +1863,9 @@ on some stills is RMIT's logo inside YouTube's own thumbnails, not the app.
 thumbScale (phones 2); ~26% of wide/square videos (hash of the key, so the same ones) span two columns
 when two neighbouring columns end within 20% of a column width of each other (no real holes); tall
 videos never span. Caption height 40px is part of every tile's slot.
+
+**v0.32.5 — layout experiment undone.** `pages/VideosHub.tsx` restored to its v0.31.0 version
+(commit 1d84442): Home rows, 16:9 cards, the original grid. The masonry work (v0.32.0–0.32.4:
+masonry grid, shaped row tiles, one-wall Home, mixed order + captions, bigger + two-column feature
+tiles) lives in git history (a092792 … ce1cce7) if wanted again. Exact proportions, `Poster`,
+ratio-aware `YtPlayer` and the full view (v0.31.0) are unchanged.
