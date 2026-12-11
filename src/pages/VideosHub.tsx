@@ -307,6 +307,17 @@ export function VideosHubPage() {
   }, [defaultTheme, loading])
   // Leaving VideoView (back to the dashboard): VideoView's theme mustn't stick there.
   useEffect(() => () => restoreAppTheme(), [])
+  // Home's wall: a fresh mix each visit (so wide, tall and square videos sit side by side), stable
+  // while browsing — each video keeps its place (a seeded order by key), whatever loads later.
+  const [mixSeed] = useState(() => Math.floor(Math.random() * 2 ** 31))
+  const shuffled = useMemo(() => {
+    const score = (key: string) => {
+      let h = mixSeed
+      for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 2654435761) >>> 0
+      return h
+    }
+    return [...videos].sort((a, b) => score(a.key) - score(b.key))
+  }, [videos, mixSeed])
   const categoryIcon = (name: string) =>
     settings.videoCategories?.find((c) => c.name === name)?.icon ?? (name === UNCATEGORISED ? 'category' : 'movie')
   const categories = useMemo(() => {
@@ -1073,7 +1084,7 @@ export function VideosHubPage() {
               <h3 className="text-2xl font-semibold tracking-tight">
                 All videos <span className="ml-2 text-sm font-medium text-muted">{videos.length}</span>
               </h3>
-              <Masonry videos={videos} onOpen={openVideo} scale={THUMB_SCALE[settings.videoHub?.thumbSize ?? 'medium']} />
+              <Masonry videos={shuffled} onOpen={openVideo} scale={THUMB_SCALE[settings.videoHub?.thumbSize ?? 'medium']} />
             </section>
           )}
         </div>
@@ -1444,7 +1455,7 @@ function Masonry({ videos, onOpen, scale }: { videos: HubVideo[]; onOpen: (v: Hu
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const GAP = TOUCH ? 14 : 22
+  const GAP = TOUCH ? 16 : 26
   const cols = width ? Math.max(TOUCH && width < 600 ? 2 : 1, Math.floor((width + GAP) / (300 * scale + GAP))) : 1
   const colW = width ? (width - GAP * (cols - 1)) / cols : 0
   const columns = useMemo(() => {
@@ -1455,7 +1466,7 @@ function Masonry({ videos, onOpen, scale }: { videos: HubVideo[]; onOpen: (v: Hu
       for (let i = 1; i < cols; i++) if (heights[i] < heights[c] - 1) c = i
       out[c].push(v)
       // Tile height (+ the caption phones show under it) + the gap.
-      heights[c] += colW / (v.ratio ?? 16 / 9) + (TOUCH ? 44 : 0) + GAP
+      heights[c] += colW / (v.ratio ?? 16 / 9) + 40 + GAP // tile + its caption + the gap
     }
     return out
   }, [videos, cols, colW, GAP])
@@ -1558,13 +1569,10 @@ function VideoCard({ v, onOpen, fluid, tile, inRow }: { v: HubVideo; onOpen: (v:
         )}
         {/* Tiles: the title, date and links appear only on hover, over a soft shade at the bottom. */}
         {tile && !TOUCH && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] bg-gradient-to-t from-black/80 via-black/40 to-transparent px-4 pb-3.5 pt-14 opacity-0 transition duration-300 group-hover:opacity-100">
-            <p className={cx('font-semibold leading-snug text-white', (v.ratio ?? 16 / 9) < 0.8 ? 'line-clamp-3 text-[13px]' : 'line-clamp-2 text-[15px]')}>{v.title}</p>
-            <p className="mt-0.5 truncate text-xs text-white/70">
-              {v.category} · {formatDate(v.date)}
-            </p>
+          (v.faUrl || v.taskId) && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] bg-gradient-to-t from-black/60 to-transparent px-3 pb-3 pt-10 opacity-0 transition duration-300 group-hover:opacity-100">
             {(v.faUrl || v.taskId) && (
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 {v.faUrl && (
                   <a href={v.faUrl} target="_blank" rel="noopener noreferrer" title={v.faUrl} className={TILE_PILL}>
                     <FolderOpen className="h-3.5 w-3.5" /> FA folder
@@ -1578,6 +1586,7 @@ function VideoCard({ v, onOpen, fluid, tile, inRow }: { v: HubVideo; onOpen: (v:
               </div>
             )}
           </div>
+          )
         )}
         {/* On hover: the FA folder (left) and the task it came from (right). */}
         {!tile && v.faUrl && (
@@ -1593,12 +1602,12 @@ function VideoCard({ v, onOpen, fluid, tile, inRow }: { v: HubVideo; onOpen: (v:
       </div>
       {/* Row cards: the title and date underneath. Tiles show them on hover — except on touch
           screens (no hover), where a short caption stays under the tile. */}
-      {(!tile || TOUCH) && (
-        <button type="button" onClick={() => onOpen(v)} title={v.title} className={cx('block w-full px-1 text-left', tile ? 'mt-2' : 'mt-3.5')}>
-          <span className={cx('block truncate font-semibold text-ink transition group-hover:text-rmit-red', tile ? 'text-[13px]' : 'text-base')}>{v.title}</span>
-          <span className={cx('block truncate text-muted', tile ? 'text-[11px]' : 'mt-1 text-sm')}>{formatDate(v.date)}</span>
-        </button>
-      )}
+      {/* The caption, tight under its video (the gap to the next video is wider, so it's clear
+          which caption belongs to which). Tiles: small — title, then category · date. */}
+      <button type="button" onClick={() => onOpen(v)} title={v.title} className={cx('block w-full px-0.5 text-left', tile ? 'mt-1.5' : 'mt-3.5')}>
+        <span className={cx('block truncate font-semibold text-ink transition group-hover:text-rmit-red', tile ? 'text-[13px] leading-snug' : 'text-base')}>{v.title}</span>
+        <span className={cx('block truncate text-muted', tile ? 'text-[11px] leading-snug' : 'mt-1 text-sm')}>{tile ? `${v.category} · ${formatDate(v.date)}` : formatDate(v.date)}</span>
+      </button>
       {peek && <VideoPeek v={v} anchor={peek} onOpen={onOpen} onClose={() => setPeek(null)} />}
     </div>
   )

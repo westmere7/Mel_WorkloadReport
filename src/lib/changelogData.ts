@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.32.3',
+    date: '2026-12-11',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'VideoView: Home mixes its videos in a fresh order each visit, and every video has a small caption right under it (title, category and date) — with more space before the next video, so it’s clear which is which.',
+      },
+    ],
+  },
+  {
     version: '0.32.2',
     date: '2026-12-11',
     notes: [

@@ -1852,3 +1852,9 @@ tiles: 3-line title, smaller text).
 **v0.32.2 — Home = one masonry.** The Latest + per-category sideways rows are gone (`Row`,
 `useDragScroll`, `ArrowBtn`, `LATEST_COUNT` removed); Home shows the cover, then "All videos (n)"
 in `<Masonry>`, newest first. Categories stay in the sidebar / phone chips.
+
+**v0.32.3.** Home's masonry uses `shuffled` — a seeded order by video key (seed picked once per page
+load), so it mixes shapes each visit but never jumps while browsing. Tiles always have a small caption
+under them (13px title, 11px "category · date", 6px below the tile; 26px gap to the next tile —
+16px on phones); the hover overlay now only carries the FA folder / Task pills. Note: the white pixel
+on some stills is RMIT's logo inside YouTube's own thumbnails, not the app.
