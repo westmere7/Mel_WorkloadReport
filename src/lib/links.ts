@@ -359,6 +359,28 @@ export async function youtubeShape(videoId: string): Promise<VideoShape | undefi
   }
 }
 
+/** Shape from exact proportions (width ÷ height): within ~10% of square counts as square. */
+export const shapeOfRatio = (r: number): VideoShape => (r < 0.9 ? 'vertical' : r > 1.1 ? 'landscape' : 'square')
+
+/** A usable stored ratio (a positive number in a sane range), else undefined. */
+export const cleanRatio = (r: unknown): number | undefined => (typeof r === 'number' && Number.isFinite(r) && r > 0.2 && r < 5 ? Math.round(r * 1000) / 1000 : undefined)
+
+/**
+ * A YouTube video's exact proportions (width ÷ height), from the official YouTube Data API via
+ * the publications Worker (GET /yt — the API key stays in the Worker). Undefined if unreachable.
+ */
+export async function youtubeRatio(videoId: string): Promise<number | undefined> {
+  try {
+    const base = (import.meta.env.VITE_PUBLICATIONS_URL as string | undefined) ?? 'https://gcmc-publications.danh-nguyen15.workers.dev'
+    const res = await fetch(`${base}/yt?id=${encodeURIComponent(videoId)}`)
+    if (!res.ok) return undefined
+    const j = (await res.json()) as { width?: number; height?: number }
+    return j.width && j.height ? cleanRatio(j.width / j.height) : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** Drops a trailing channel tag ("… | RMIT University") and doubled spaces. */
 export const tidyVideoTitle = (t: string) =>
   t
@@ -368,7 +390,7 @@ export const tidyVideoTitle = (t: string) =>
 
 export async function verifyVideo(
   p: { provider: 'youtube' | 'vimeo'; videoId: string; url: string },
-): Promise<{ ok: true; title?: string; thumb?: string; shape?: VideoShape } | { ok: false; reason: string }> {
+): Promise<{ ok: true; title?: string; thumb?: string; shape?: VideoShape; ratio?: number } | { ok: false; reason: string }> {
   if (p.provider === 'youtube') {
     const ok = await new Promise<boolean>((resolve) => {
       const img = new Image()
@@ -385,16 +407,17 @@ export async function verifyVideo(
     })
     if (!ok) return { ok: false, reason: 'YouTube has no public video at that link (deleted, private or mistyped?).' }
     // Its title is kept with the video (the Videos Hub's default name for it); unlisted videos have one too.
-    // So is its shape (vertical / landscape), for laying vertical videos out properly.
-    const [title, shape] = await Promise.all([youtubeTitle(p.videoId), youtubeShape(p.videoId)])
-    return { ok: true, title, ...(shape ? { shape } : {}) }
+    // So are its exact proportions (the player is sized to them — no black bars) and its shape.
+    const [title, ratio] = await Promise.all([youtubeTitle(p.videoId), youtubeRatio(p.videoId)])
+    const shape = ratio ? shapeOfRatio(ratio) : await youtubeShape(p.videoId)
+    return { ok: true, title, ...(shape ? { shape } : {}), ...(ratio ? { ratio } : {}) }
   }
   try {
     const res = await fetch(`https://vimeo.com/api/oembed.json?url=${encodeURIComponent(`https://vimeo.com/${p.videoId}`)}`)
     if (!res.ok) return { ok: false, reason: 'Vimeo has no public video at that link (deleted, private or mistyped?).' }
     const j = (await res.json()) as { title?: string; thumbnail_url?: string; width?: number; height?: number }
-    const shape: VideoShape | undefined = j.width && j.height ? (j.height > j.width ? 'vertical' : 'landscape') : undefined
-    return { ok: true, title: j.title, thumb: j.thumbnail_url, ...(shape ? { shape } : {}) }
+    const ratio = j.width && j.height ? cleanRatio(j.width / j.height) : undefined
+    return { ok: true, title: j.title, thumb: j.thumbnail_url, ...(ratio ? { ratio, shape: shapeOfRatio(ratio) } : {}) }
   } catch {
     return { ok: false, reason: 'Couldn’t reach Vimeo to check that video — try again.' }
   }
@@ -402,7 +425,7 @@ export async function verifyVideo(
 
 export function makeVideo(
   p: { provider: 'youtube' | 'vimeo'; videoId: string; url: string },
-  extra: { title?: string; thumb?: string; categories?: string[]; sizes?: string[]; lengths?: string[]; shape?: VideoShape } = {},
+  extra: { title?: string; thumb?: string; categories?: string[]; sizes?: string[]; lengths?: string[]; shape?: VideoShape; ratio?: number } = {},
 ): ShowcaseVideo {
   return {
     id: newId(),
@@ -415,6 +438,7 @@ export function makeVideo(
     ...(extra.sizes?.length ? { sizes: [...extra.sizes] } : {}),
     ...(extra.lengths?.length ? { lengths: [...extra.lengths] } : {}),
     ...(extra.shape ? { shape: extra.shape } : {}),
+    ...(extra.ratio ? { ratio: extra.ratio } : {}),
     addedAt: localToday(),
   }
 }

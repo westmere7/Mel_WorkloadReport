@@ -365,7 +365,7 @@ function LineCard({
     const res = await verifyVideo(p)
     setChecking(false)
     if (!res.ok) return setVErr(res.reason)
-    update({ videos: [...line.videos, makeVideo(p, { title: res.title, thumb: res.thumb, shape: res.shape, categories: vCats, ...vSpecs })] })
+    update({ videos: [...line.videos, makeVideo(p, { title: res.title, thumb: res.thumb, shape: res.shape, ratio: res.ratio, categories: vCats, ...vSpecs })] })
     setVUrl('')
     setVCats([])
     setVSpecs({ sizes: [], lengths: [] })

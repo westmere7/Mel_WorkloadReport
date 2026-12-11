@@ -22,6 +22,12 @@
  *             lat/lon rounded to ~10 km — never the IP) and added to Supabase's insight_events
  *             with the public anon key (insert-only for that role). Secrets: SUPABASE_URL,
  *             SUPABASE_ANON_KEY.
+ *
+ * VIDEO SIZE (VideoView sizes its player to each video's exact proportions — no black bars):
+ *   GET /yt?id=<11-char YouTube id>   → { width, height }: the player size the official YouTube
+ *             Data API reports for the video (its true proportions). Secret: YOUTUBE_API_KEY
+ *             (Google Cloud project "GCMC VideoView", key limited to the YouTube Data API v3).
+ *             Answers are cached for 30 days; the key never leaves the Worker.
  */
 
 const KEY = /^(manifest\.json|covers\/[a-z0-9-]+\.jpg|pdf\/[a-z0-9-]+\.pdf)$/
@@ -110,16 +116,41 @@ async function insights(request, env) {
   return res.ok ? ok : new Response('Not saved', { status: 502, headers: CORS })
 }
 
+// ── Video size ──
+async function ytSize(url, env, ctx) {
+  const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json', ...extra } })
+  const id = url.searchParams.get('id') || ''
+  if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return json({ error: 'bad id' }, 400)
+  if (!env.YOUTUBE_API_KEY) return json({ error: 'not set up' }, 503)
+  const cache = caches.default
+  const key = new Request(`https://yt-size.cache/${id}`)
+  const hit = await cache.match(key)
+  if (hit) return json(await hit.json(), 200, { 'Cache-Control': 'public, max-age=86400', 'X-Cache': 'HIT' })
+  // maxWidth + maxHeight: YouTube fits the player inside 1000×1000 keeping the video's own proportions.
+  const api = `https://www.googleapis.com/youtube/v3/videos?part=player&id=${id}&maxWidth=1000&maxHeight=1000&key=${encodeURIComponent(env.YOUTUBE_API_KEY)}`
+  const res = await fetch(api)
+  if (!res.ok) return json({ error: `youtube ${res.status}` }, 502)
+  const data = await res.json()
+  const p = data.items && data.items[0] && data.items[0].player
+  const width = p ? Number(p.embedWidth) : 0
+  const height = p ? Number(p.embedHeight) : 0
+  if (!width || !height) return json({ error: 'not found' }, 404)
+  const out = { width, height }
+  ctx.waitUntil(cache.put(key, new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=2592000' } })))
+  return json(out, 200, { 'Cache-Control': 'public, max-age=86400' })
+}
+
 /** A filename safe for Content-Disposition (letters, digits, space . _ -). */
 const safeName = (s) => (s || '').replace(/[^A-Za-z0-9 ._-]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') {
       return new Response(null, { headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET, HEAD, PUT, DELETE, POST, OPTIONS', 'Access-Control-Max-Age': '86400' } })
     }
     const url = new URL(request.url)
     if (request.method === 'POST' && url.pathname === '/v') return insights(request, env)
+    if (request.method === 'GET' && url.pathname === '/yt') return ytSize(url, env, ctx)
     const key = decodeURIComponent(url.pathname.slice(1))
     const deny = (msg, status = 403) => new Response(msg, { status, headers: { ...CORS, 'Content-Type': 'text/plain' } })
 

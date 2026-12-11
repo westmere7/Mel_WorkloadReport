@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { YT_STATE, bareVars, loadYouTubeApi, ytPoster, type YTPlayer } from '../../lib/youtube'
 import { cx } from '../../lib/format'
+import { Poster } from './Poster'
 
 /**
  * A YouTube video with YouTube's interface removed — for the Videos Hub.
@@ -64,6 +65,7 @@ export function YtPlayer({
   reveal = 250,
   crop = 1.24,
   base = 1280,
+  ratio,
   bigPoster = false,
   onPlayer,
   onState,
@@ -92,6 +94,10 @@ export function YtPlayer({
   onShown?: () => void
   /** Extra zoom beyond "cover", trimming YouTube's edge chrome. */
   crop?: number
+  /** The video's exact proportions (width ÷ height). YouTube draws a non-16:9 video inside its
+   *  16:9 frame with black bars; knowing this, the frame is enlarged so the video ITSELF covers
+   *  the box — no bars. Unknown → treated as 16:9. */
+  ratio?: number
   /**
    * The width the iframe is actually rendered at before being scaled to fit. YouTube
    * draws its title bar and logo at a fixed pixel size, so rendering big and scaling
@@ -118,20 +124,24 @@ export function YtPlayer({
   // Bumped when a looping video ends: a FRESH player loops it (a resumed one would redraw YouTube's interface).
   const [cycle, setCycle] = useState(0)
 
-  // Cover sizing: a 16:9 frame at least as big as the box on both sides, times `crop`.
+  // Cover sizing: the video's picture (its own proportions, `ratio`) at least as big as the box on
+  // both sides, inside YouTube's 16:9 frame — times `crop`.
   useLayoutEffect(() => {
     const el = boxRef.current
     if (!el) return
+    const r = ratio && ratio > 0 ? ratio : 16 / 9
     const measure = () => {
       const { width, height } = el.getBoundingClientRect()
-      const w = Math.max(width, (height * 16) / 9) * crop
+      const ph = Math.max(height, width / r) // the picture's height when it covers the box
+      // The 16:9 frame that holds a picture that size (narrower videos: same height; wider: same width).
+      const w = (r <= 16 / 9 ? (ph * 16) / 9 : ph * r) * crop
       setSize({ w, h: (w * 9) / 16 })
     }
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [crop])
+  }, [crop, ratio])
 
   useEffect(() => {
     setShown(false)
@@ -281,13 +291,15 @@ export function YtPlayer({
         className={cx('pointer-events-none absolute left-1/2 top-1/2 origin-center transition-opacity duration-700', shown ? 'opacity-100' : 'opacity-0')}
         style={{ width: base, height: (base * 9) / 16, transform: `translate(-50%, -50%) scale(${size.w / base || 0})` }}
       />
-      <img
+      <Poster
+        videoId={videoId}
+        ratio={ratio}
         src={posterSrc}
-        alt=""
+        loading="eager"
         onError={() => bigPoster && setPosterSrc(ytPoster(videoId))}
         // No 1280px still → YouTube serves a 120px grey placeholder instead of an error.
         onLoad={(e) => bigPoster && e.currentTarget.naturalWidth <= 120 && setPosterSrc(ytPoster(videoId))}
-        className={cx('pointer-events-none absolute inset-0 h-full w-full scale-[1.02] object-cover transition-opacity duration-700', shown ? 'opacity-0' : 'opacity-100')}
+        className={cx('pointer-events-none transition-opacity duration-700', shown ? 'opacity-0' : 'opacity-100')}
       />
     </div>
   )

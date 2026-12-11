@@ -52,7 +52,7 @@ export function QuickAddAssetModal({
   // pause after typing), so "Add asset" only ever saves a video that exists.
   const vKey = vParse?.ok ? `${vParse.provider}:${vParse.videoId}` : ''
   const [vCheck, setVCheck] = useState<
-    { key: string; state: 'checking' } | { key: string; state: 'ok'; title?: string; thumb?: string; shape?: VideoShape } | { key: string; state: 'bad'; reason: string } | null
+    { key: string; state: 'checking' } | { key: string; state: 'ok'; title?: string; thumb?: string; shape?: VideoShape; ratio?: number } | { key: string; state: 'bad'; reason: string } | null
   >(null)
   useEffect(() => {
     if (!vParse?.ok) return setVCheck(null)
@@ -62,7 +62,7 @@ export function QuickAddAssetModal({
     const t = window.setTimeout(async () => {
       const res = await verifyVideo(p)
       if (!live) return
-      setVCheck(res.ok ? { key: vKey, state: 'ok', title: res.title, thumb: res.thumb, shape: res.shape } : { key: vKey, state: 'bad', reason: res.reason })
+      setVCheck(res.ok ? { key: vKey, state: 'ok', title: res.title, thumb: res.thumb, shape: res.shape, ratio: res.ratio } : { key: vKey, state: 'bad', reason: res.reason })
     }, 450)
     return () => {
       live = false
@@ -81,7 +81,7 @@ export function QuickAddAssetModal({
     setError(null)
     try {
       const line: AssetLine = { id: crypto.randomUUID(), name: nameTrim, faUrl: faCheck?.ok ? faCheck.url : '', imageIds: [], videos: [] }
-      if (vParse?.ok && vState?.state === 'ok') line.videos = [makeVideo(vParse, { title: vState.title, thumb: vState.thumb, shape: vState.shape, categories: cats, ...specs })]
+      if (vParse?.ok && vState?.state === 'ok') line.videos = [makeVideo(vParse, { title: vState.title, thumb: vState.thumb, shape: vState.shape, ratio: vState.ratio, categories: cats, ...specs })]
       // Built from the task's CURRENT stored values, so nothing else on it changes.
       const { id, createdAt: _c, updatedAt: _u, createdBy: _b, ...input } = live
       await updateTask(id, { ...input, links: { lines: [...lines, line] } })

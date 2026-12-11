@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../data/store'
 import { faKey } from './faLinks'
-import { tidyVideoTitle, youtubeShape, youtubeTitle } from './links'
+import { shapeOfRatio, tidyVideoTitle, youtubeRatio, youtubeTitle } from './links'
 import { DEMO_VIDEOS } from '../data/demoVideos'
 import type { StandaloneVideo, Task, VideoCategory, VideoHubPrefs, VideoShape } from '../types'
 
@@ -37,8 +37,10 @@ export interface HubVideo {
   faUrl: string
   /** Other versions in the FA folder: sizes ("9:16") and lengths ("15s"). */
   sizes: string[]
-  /** Vertical or landscape — stored when added, else looked up (see useYoutubeShapes); undefined while unknown. */
+  /** Vertical, square or landscape — stored when added, else looked up (see useYoutubeSizes); undefined while unknown. */
   shape?: VideoShape
+  /** Exact proportions (width ÷ height) — stored when added, else looked up; undefined while unknown (treat as 16:9). */
+  ratio?: number
   lengths: string[]
   /** Demo content (not from a task). */
   demo?: boolean
@@ -122,6 +124,7 @@ export function videosFromTasks(
             sizes: v.sizes ?? [],
             lengths: v.lengths ?? [],
             ...(v.shape ? { shape: v.shape } : {}),
+            ...(v.ratio ? { ratio: v.ratio } : {}),
           })
         }
   }
@@ -149,6 +152,7 @@ export function videosFromHub(list: StandaloneVideo[], cats: VideoCategory[]): H
       sizes: v.sizes ?? [],
       lengths: v.lengths ?? [],
       ...(v.shape ? { shape: v.shape } : {}),
+      ...(v.ratio ? { ratio: v.ratio } : {}),
       standaloneId: v.id,
     }
   })
@@ -168,36 +172,44 @@ export function useHubVideos(): HubVideo[] {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [tasks, cats, source, ytTitles, settings.hubVideos],
   )
-  // Videos saved before shapes were kept: their shape, looked up once (this browser).
-  const shapes = useYoutubeShapes(list)
-  return useMemo(() => list.map((v) => (v.shape || !shapes[v.videoId] ? v : { ...v, shape: shapes[v.videoId] })), [list, shapes])
+  // Videos saved before sizes were kept: their exact proportions, looked up once (this browser).
+  const ratios = useYoutubeRatios(list)
+  return useMemo(
+    () =>
+      list.map((v) => {
+        if (v.ratio) return v.shape ? v : { ...v, shape: shapeOfRatio(v.ratio) }
+        const r = ratios[v.videoId]
+        return r ? { ...v, ratio: r, shape: shapeOfRatio(r) } : v
+      }),
+    [list, ratios],
+  )
 }
 
-const YT_SHAPES_KEY = 'mwr.hub.ytShapes'
+const YT_RATIOS_KEY = 'mwr.hub.ytRatios'
 
-/** Shapes (vertical / landscape) for videos saved without one — asked of YouTube once and
- *  remembered in this browser. Like the titles, never written back (the hub is read-only). */
-function useYoutubeShapes(videos: HubVideo[]): Record<string, VideoShape> {
-  const [shapes, setShapes] = useState<Record<string, VideoShape>>(() => {
+/** Exact proportions for videos saved without them — asked of the YouTube Data API (through the
+ *  Worker) once and remembered in this browser. Never written back (the hub is read-only). */
+function useYoutubeRatios(videos: HubVideo[]): Record<string, number> {
+  const [ratios, setRatios] = useState<Record<string, number>>(() => {
     try {
-      return JSON.parse(localStorage.getItem(YT_SHAPES_KEY) ?? '{}') as Record<string, VideoShape>
+      return JSON.parse(localStorage.getItem(YT_RATIOS_KEY) ?? '{}') as Record<string, number>
     } catch {
       return {}
     }
   })
-  const missing = useMemo(() => [...new Set(videos.filter((v) => !v.shape && !v.demo && !shapes[v.videoId]).map((v) => v.videoId))], [videos, shapes])
+  const missing = useMemo(() => [...new Set(videos.filter((v) => !v.ratio && !v.demo && !ratios[v.videoId]).map((v) => v.videoId))], [videos, ratios])
   const key = missing.join(',')
   useEffect(() => {
     if (!missing.length) return
     let live = true
-    void Promise.all(missing.map(async (id) => [id, await youtubeShape(id)] as const)).then((found) => {
+    void Promise.all(missing.map(async (id) => [id, await youtubeRatio(id)] as const)).then((found) => {
       if (!live) return
-      const add = Object.fromEntries(found.filter((f): f is readonly [string, VideoShape] => !!f[1]))
+      const add = Object.fromEntries(found.filter((f): f is readonly [string, number] => !!f[1]))
       if (!Object.keys(add).length) return
-      setShapes((prev) => {
+      setRatios((prev) => {
         const next = { ...prev, ...add }
         try {
-          localStorage.setItem(YT_SHAPES_KEY, JSON.stringify(next))
+          localStorage.setItem(YT_RATIOS_KEY, JSON.stringify(next))
         } catch {
           /* storage unavailable — fine, they're asked again next visit */
         }
@@ -209,7 +221,7 @@ function useYoutubeShapes(videos: HubVideo[]): Record<string, VideoShape> {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
-  return shapes
+  return ratios
 }
 
 const YT_TITLES_KEY = 'mwr.hub.ytTitles'

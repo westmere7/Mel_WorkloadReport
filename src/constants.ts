@@ -549,7 +549,8 @@ export function normalizeHubVideos(raw: unknown): StandaloneVideo[] {
       ...(typeof r.addedBy === 'string' && r.addedBy ? { addedBy: r.addedBy } : {}),
       ...(cleanList(r.sizes).length ? { sizes: cleanList(r.sizes) } : {}),
       ...(cleanList(r.lengths).length ? { lengths: cleanList(r.lengths) } : {}),
-      ...(r.shape === 'vertical' || r.shape === 'landscape' ? { shape: r.shape } : {}),
+      ...(r.shape === 'vertical' || r.shape === 'landscape' || r.shape === 'square' ? { shape: r.shape } : {}),
+      ...(typeof r.ratio === 'number' && Number.isFinite(r.ratio) && r.ratio > 0.2 && r.ratio < 5 ? { ratio: r.ratio } : {}),
     })
   }
   return out

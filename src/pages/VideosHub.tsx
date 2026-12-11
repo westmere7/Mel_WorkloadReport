@@ -40,7 +40,8 @@ import { RemoveVideoDialog } from '../components/hub/RemoveVideoDialog'
 import { Modal } from '../components/ui/Modal'
 import { useAuth } from '../lib/auth'
 import { BrandDivider, HubLockup, HubWordmark, previewBrandVariant } from '../components/hub/HubBrand'
-import { loadYouTubeApi, ytPoster } from '../lib/youtube'
+import { loadYouTubeApi } from '../lib/youtube'
+import { Poster } from '../components/hub/Poster'
 import { deviceTheme, restoreAppTheme, showPageTheme, useTheme } from '../lib/theme'
 import { useItemInsights } from '../lib/insights'
 import { cx, formatDate } from '../lib/format'
@@ -732,7 +733,9 @@ export function VideosHubPage() {
               <div className="flex flex-col gap-2">
                 {recent.map((v) => (
                   <button key={v.key} type="button" onClick={() => openVideo(v)} className="group flex items-center gap-3.5 rounded-2xl p-2 text-left transition hover:bg-card">
-                    <img src={ytPoster(v.videoId)} alt="" loading="lazy" className="h-12 w-[4.5rem] shrink-0 rounded-xl object-cover" />
+                    <span className="relative h-12 w-[4.5rem] shrink-0 overflow-hidden rounded-xl">
+                      <Poster videoId={v.videoId} ratio={v.ratio} />
+                    </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold">{v.title}</span>
                       <span className="mt-0.5 block truncate text-xs text-muted">{v.category}</span>
@@ -925,7 +928,7 @@ export function VideosHubPage() {
                     className={cx('absolute inset-0 transition-opacity ease-in-out', i === cur ? 'z-[1] opacity-100' : i === outgoing ? 'z-0 opacity-100' : 'z-0 opacity-0')}
                   >
                     {open || TOUCH ? (
-                      <img key={v.key} src={ytPoster(v.videoId, true)} alt="" onLoad={markReady} className="absolute inset-0 h-full w-full object-cover" />
+                      <Poster key={v.key} videoId={v.videoId} ratio={v.ratio} big loading="eager" onLoad={markReady} />
                     ) : (
                       <YtPlayer
                         key={v.key}
@@ -937,6 +940,7 @@ export function VideosHubPage() {
                         bigPoster
                         base={HUGE}
                         crop={1.2}
+                        ratio={v.ratio}
                         onShown={markReady}
                       />
                     )}
@@ -1585,8 +1589,8 @@ function VideoCard({ v, onOpen, fluid }: { v: HubVideo; onOpen: (v: HubVideo) =>
           aria-label={`Watch ${v.title}`}
           className="absolute inset-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-rmit-red"
         >
-          <img src={ytPoster(v.videoId)} alt="" loading="lazy" className="absolute inset-0 h-full w-full scale-[1.02] object-cover" />
-          {preview && <YtPlayer videoId={v.videoId} start={PREVIEW_START} muted base={HUGE} crop={1.3} onShown={() => setShowing(true)} className="!bg-transparent" />}
+          <Poster videoId={v.videoId} ratio={v.ratio} />
+          {preview && <YtPlayer videoId={v.videoId} ratio={v.ratio} start={PREVIEW_START} muted base={HUGE} crop={1.3} onShown={() => setShowing(true)} className="!bg-transparent" />}
           {preview && !showing && (
             <span className="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-white/10">
               <span className="hub-load block h-full w-1/3 bg-rmit-red" />
@@ -1735,7 +1739,7 @@ function VideoPeek({ v, anchor, onOpen, onClose }: { v: HubVideo; anchor: DOMRec
     >
       <div className="relative aspect-video bg-black">
         <button type="button" onClick={act(() => onOpen(v))} aria-label={`Watch ${v.title}`} className="absolute inset-0 focus-visible:outline-none">
-          <YtPlayer videoId={v.videoId} start={PREVIEW_START} muted={muted} base={HUGE} crop={1.3} onShown={() => setShowing(true)} />
+          <YtPlayer videoId={v.videoId} ratio={v.ratio} start={PREVIEW_START} muted={muted} base={HUGE} crop={1.3} onShown={() => setShowing(true)} />
           {!showing && (
             <span className="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-white/10">
               <span className="hub-load block h-full w-1/3 bg-rmit-red" />

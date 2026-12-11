@@ -101,8 +101,8 @@ export interface TaskImage {
 }
 
 /** A demo video, by link (YouTube or Vimeo) — never uploaded. Verified before it can be saved. */
-/** A video's shape, as its provider reports it: tall (9:16 and the like) or wide. */
-export type VideoShape = 'vertical' | 'landscape'
+/** A video's shape: tall (9:16 and the like), about square (1:1), or wide. */
+export type VideoShape = 'vertical' | 'square' | 'landscape'
 
 export interface ShowcaseVideo {
   id: string
@@ -129,6 +129,9 @@ export interface ShowcaseVideo {
   lengths?: string[]
   /** Its shape, asked of YouTube / Vimeo when it was added (absent on older videos). */
   shape?: VideoShape
+  /** Its exact proportions, width ÷ height (e.g. 1.778 for 16:9, 1.2 for 6:5) — from the
+   *  official YouTube Data API when it was added. The player is sized to this: no black bars. */
+  ratio?: number
 }
 
 /**
@@ -155,6 +158,8 @@ export interface StandaloneVideo {
   lengths?: string[]
   /** Its shape, asked of YouTube when it was added. */
   shape?: VideoShape
+  /** Its exact proportions (width ÷ height) — see ShowcaseVideo.ratio. */
+  ratio?: number
 }
 
 /** Videos Hub display preferences (Settings → Videos Hub). */

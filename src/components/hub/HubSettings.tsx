@@ -3,7 +3,7 @@ import { Check, ExternalLink, Loader2, Pencil, Plus, Search, Trash2, X } from 'l
 import { useStore } from '../../data/store'
 import { useAuth } from '../../lib/auth'
 import { checkAssetUrl, linkHost, parseVideoUrl, verifyVideo } from '../../lib/links'
-import { ytPoster } from '../../lib/youtube'
+import { Poster } from './Poster'
 import { cx, formatDate, toMessage } from '../../lib/format'
 import { Modal } from '../ui/Modal'
 import { MIcon } from '../ui/MIcon'
@@ -249,7 +249,9 @@ export function HubSettings({
             return (
               <li key={v.key} className="flex items-start gap-3 px-5 py-4">
                 <button type="button" onClick={() => onOpenVideo(v)} aria-label={`Watch ${v.title}`} className="shrink-0">
-                  <img src={ytPoster(v.videoId)} alt="" loading="lazy" className="h-[54px] w-24 rounded-lg object-cover" />
+                  <span className="relative block h-[54px] w-24 overflow-hidden rounded-lg">
+                    <Poster videoId={v.videoId} ratio={v.ratio} />
+                  </span>
                 </button>
                 <div className="min-w-0 flex-1">
                   <button type="button" onClick={() => onOpenVideo(v)} className="line-clamp-2 text-left text-sm font-semibold">
@@ -327,7 +329,9 @@ export function HubSettings({
                     <td className="py-4 pl-6 pr-2 sm:pl-8">{coverBox(v)}</td>
                     <td className="py-4 pl-2 pr-4">
                       <button type="button" onClick={() => onOpenVideo(v)} title={`Watch ${v.title}`} className="group flex min-w-0 items-center gap-3 text-left">
-                        <img src={ytPoster(v.videoId)} alt="" loading="lazy" className="h-12 w-[86px] shrink-0 rounded-lg object-cover" />
+                        <span className="relative h-12 w-[86px] shrink-0 overflow-hidden rounded-lg">
+                          <Poster videoId={v.videoId} ratio={v.ratio} />
+                        </span>
                         <span className="line-clamp-2 max-w-[30rem] font-semibold transition group-hover:text-rmit-red">{v.title}</span>
                       </button>
                     </td>
@@ -386,9 +390,10 @@ export function HubSettings({
                     {showShape && (
                       <td className="whitespace-nowrap py-4 pl-2 pr-6 text-[11px] text-faint sm:pr-8">
                         {v.shape ? (
-                          <span className="inline-flex items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1.5" title={v.ratio ? `${v.ratio} : 1` : undefined}>
                             <ShapeIcon shape={v.shape} />
-                            {v.shape === 'vertical' ? 'Vertical' : 'Landscape'}
+                            {v.shape === 'vertical' ? 'Vertical' : v.shape === 'square' ? 'Square' : 'Landscape'}
+                            {v.ratio && <span className="tabular-nums text-muted">{ratioLabel(v.ratio)}</span>}
                           </span>
                         ) : (
                           '—'
@@ -425,9 +430,24 @@ export function HubSettings({
   )
 }
 
-/** A tiny outline rectangle: tall for vertical, wide for landscape. */
+/** A tiny outline rectangle: tall for vertical, square, wide for landscape. */
 function ShapeIcon({ shape }: { shape: VideoShape }) {
-  return <span aria-hidden className={cx('inline-block shrink-0 rounded-[2px] border-[1.5px] border-current', shape === 'vertical' ? 'h-3 w-[7px]' : 'h-[7px] w-3')} />
+  return (
+    <span
+      aria-hidden
+      className={cx('inline-block shrink-0 rounded-[2px] border-[1.5px] border-current', shape === 'vertical' ? 'h-3 w-[7px]' : shape === 'square' ? 'h-[9px] w-[9px]' : 'h-[7px] w-3')}
+    />
+  )
+}
+
+/** "16:9", "6:5", "9:16"… for common proportions; otherwise "1.37:1". */
+const COMMON_RATIOS: [number, string][] = [
+  [16 / 9, '16:9'], [9 / 16, '9:16'], [4 / 3, '4:3'], [3 / 4, '3:4'], [1, '1:1'], [4 / 5, '4:5'], [5 / 4, '5:4'],
+  [6 / 5, '6:5'], [5 / 6, '5:6'], [3 / 2, '3:2'], [2 / 3, '2:3'], [2, '2:1'], [21 / 9, '21:9'],
+]
+function ratioLabel(r: number) {
+  const hit = COMMON_RATIOS.find(([v]) => Math.abs(r - v) / v < 0.015)
+  return hit ? hit[1] : `${r.toFixed(2)}:1`
 }
 
 /** Add (no `initial`) or edit a hub video: YouTube link (checked), title, categories, FA link, date, description. */
@@ -454,8 +474,8 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
   const dupe = ytId ? all.find((v) => v.videoId === ytId && v.standaloneId !== initial?.id) : undefined
 
   // Check the video with YouTube a moment after the link looks right; take its title.
-  const [check, setCheck] = useState<{ id: string; state: 'checking' | 'ok' | 'bad'; reason?: string; shape?: VideoShape } | null>(
-    initial ? { id: initial.videoId, state: 'ok', shape: initial.shape } : null,
+  const [check, setCheck] = useState<{ id: string; state: 'checking' | 'ok' | 'bad'; reason?: string; shape?: VideoShape; ratio?: number } | null>(
+    initial ? { id: initial.videoId, state: 'ok', shape: initial.shape, ratio: initial.ratio } : null,
   )
   useEffect(() => {
     if (!ytId || (initial && ytId === initial.videoId)) return
@@ -465,7 +485,7 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
       const res = await verifyVideo({ provider: 'youtube', videoId: ytId, url })
       if (!live) return
       if (!res.ok) return setCheck({ id: ytId, state: 'bad', reason: res.reason })
-      setCheck({ id: ytId, state: 'ok', shape: res.shape })
+      setCheck({ id: ytId, state: 'ok', shape: res.shape, ratio: res.ratio })
       if (!titleTouched && res.title) setTitle(res.title)
     }, 450)
     return () => {
@@ -506,6 +526,7 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
       ...(specs.sizes.length ? { sizes: specs.sizes } : {}),
       ...(specs.lengths.length ? { lengths: specs.lengths } : {}),
       ...(check?.id === ytId && check.shape ? { shape: check.shape } : {}),
+      ...(check?.id === ytId && check.ratio ? { ratio: check.ratio } : {}),
       ...(initial?.addedBy ? { addedBy: initial.addedBy } : user ? { addedBy: user } : {}),
     }
     try {
@@ -543,7 +564,11 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
           YouTube link <span className="text-rmit-red">*</span>
         </span>
         <div className="flex items-center gap-3">
-          {ytId && <img src={ytPoster(ytId)} alt="" className="h-12 w-[86px] shrink-0 rounded-lg object-cover" />}
+          {ytId && (
+            <span className="relative h-12 w-[86px] shrink-0 overflow-hidden rounded-lg">
+              <Poster videoId={ytId} ratio={checked?.ratio} loading="eager" />
+            </span>
+          )}
           <div className="min-w-0 flex-1">
             <span className="relative block">
               <input

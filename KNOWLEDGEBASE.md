@@ -1819,3 +1819,21 @@ wide and the player `aspect-[9/16]` (phones: 62vh tall, centred). Tested on "Stu
 Architectural Design" (player 512×910 at 1600×950). Shape detection notes for 1:1: hqdefault
 thumbnails of Shorts are cropped full-frame (no bars) and dark footage fools bar-measuring, so
 YouTube's free signals can't tell square reliably.
+
+**v0.31.0 — exact proportions, no black bars.** Source: the official **YouTube Data API v3**
+(`videos?part=player&maxWidth=1000&maxHeight=1000` → `embedWidth/embedHeight` keep the video's
+proportions) through the publications Worker: `GET /yt?id=<id>` → `{width,height}` (cached 30
+days). Secret `YOUTUBE_API_KEY` — Google Cloud project **GCMC VideoView** (`gcmc-videoview`),
+key "VideoView video sizes", restricted to the YouTube Data API v3 (no app restriction: it's used
+server-side). Free quota 10k units/day; 1 unit per lookup. (Watch-page reading from the Worker is
+refused by YouTube; oEmbed only gives buckets — e.g. 4:3 for a 6:5 video.)
+
+`links.youtubeRatio` / `shapeOfRatio` (vertical < 0.9 < square < 1.1 < landscape) / `cleanRatio`;
+`verifyVideo` returns `ratio` (+ shape; oEmbed-Shorts shape only as a fallback); stored as
+`ShowcaseVideo.ratio` / `StandaloneVideo.ratio`; `useYoutubeRatios` fills older videos once per
+browser (localStorage `mwr.hub.ytRatios`). Display: `VideoDetail` sizes the dialog to
+`(100vh−2.5rem)·ratio + 420px` (CSS var `--vr`) and the player `aspect-ratio: ratio`; `YtPlayer`
+takes `ratio` and enlarges its 16:9 frame so the PICTURE covers the box; `components/hub/Poster.tsx`
+draws stills: with a known ratio it checks (canvas, ytimg allows CORS) whether bars are really in
+the still where they'd be, and zooms just past them (Shorts' stills are often cropped edge to edge
+or blurred-sided — left alone). Shape column: "Landscape 6:5" etc.

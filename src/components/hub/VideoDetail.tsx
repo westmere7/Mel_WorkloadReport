@@ -7,6 +7,7 @@ import { useStore } from '../../data/store'
 import { MIcon } from '../ui/MIcon'
 import { HubLockup, previewBrandVariant } from './HubBrand'
 import { ytPoster } from '../../lib/youtube'
+import { Poster } from './Poster'
 import { sameFolder, type HubVideo } from '../../lib/hubVideos'
 import { labelFromUrl, linkHost } from '../../lib/links'
 import { cx, formatDate } from '../../lib/format'
@@ -55,8 +56,10 @@ export function VideoDetail({
   const folderMates = sameFolder(all, video)
   const src = `https://www.youtube-nocookie.com/embed/${video.videoId}?autoplay=1&rel=0&modestbranding=1&playsinline=1`
   const videoBox = useRef<HTMLDivElement>(null)
-  // A vertical video gets a 9:16 player (no black sides), with the details right beside it.
-  const vertical = video.shape === 'vertical'
+  // The player takes the video's exact proportions (no black bars), the details right beside it.
+  // Unknown yet → its shape's usual proportions (16:9 if nothing is known).
+  const ratio = video.ratio ?? (video.shape === 'vertical' ? 9 / 16 : video.shape === 'square' ? 1 : 16 / 9)
+  const tall = ratio < 1
 
   return createPortal(
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/85 p-3 backdrop-blur-md sm:p-5" onClick={onClose}>
@@ -67,19 +70,18 @@ export function VideoDetail({
         onClick={(e) => e.stopPropagation()}
         // Sized by the screen's height: the player gets the full height (16:9, or 9:16 for a
         // vertical video), the details 420px beside it.
-        className={cx(
-          'relative flex max-h-full w-full flex-col overflow-hidden rounded-2xl bg-black text-ink shadow-2xl lg:flex-row',
-          vertical ? 'lg:w-[min(100%,calc((100vh-2.5rem)*9/16+420px))]' : 'lg:w-[min(100%,calc((100vh-2.5rem)*16/9+420px))]',
-        )}
+        style={{ '--vr': ratio } as React.CSSProperties}
+        className="relative flex max-h-full w-full flex-col overflow-hidden rounded-2xl bg-black text-ink shadow-2xl lg:w-[min(100%,calc((100vh-2.5rem)*var(--vr)+420px))] lg:flex-row"
       >
         {/* ── The video ── */}
         <div className="flex min-w-0 flex-none items-center bg-black lg:flex-1">
           <div
             ref={videoBox}
+            style={{ aspectRatio: ratio }}
             className={cx(
               'relative bg-black',
-              // Vertical: phones give it most of the screen's height (centred); computers the full height.
-              vertical ? 'mx-auto aspect-[9/16] h-[62vh] max-w-full lg:h-auto lg:w-full' : 'aspect-video w-full',
+              // Taller than wide: phones give it most of the screen's height (centred); computers the full height.
+              tall ? 'mx-auto h-[62vh] max-w-full lg:h-auto lg:w-full' : 'w-full',
             )}
           >
             <iframe
@@ -295,7 +297,9 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 function MiniRow({ v, onClick }: { v: HubVideo; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-xl p-2 text-left transition hover:bg-subtle">
-      <img src={ytPoster(v.videoId)} alt="" loading="lazy" className="h-12 w-[84px] shrink-0 rounded-lg object-cover" />
+      <span className="relative h-12 w-[84px] shrink-0 overflow-hidden rounded-lg">
+        <Poster videoId={v.videoId} ratio={v.ratio} />
+      </span>
       <span className="min-w-0">
         <span className="block truncate text-sm font-semibold">{v.title}</span>
         <span className="block truncate text-xs text-faint">{formatDate(v.date)}</span>

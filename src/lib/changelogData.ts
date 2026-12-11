@@ -26,6 +26,21 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.31.0',
+    date: '2026-12-11',
+    title: 'No more black bars',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'VideoView: every video plays in a player shaped exactly like it — 16:9, 9:16, 1:1, 6:5 or anything else — with its details right beside it; the cover, hover previews and stills fill their space without black bars.',
+      },
+      {
+        kind: 'new',
+        text: 'Videos now know their exact proportions (from the official YouTube Data API), including Square. VideoView settings → All videos → Shape shows them (e.g. “Landscape 6:5”).',
+      },
+    ],
+  },
+  {
     version: '0.30.5',
     date: '2026-12-11',
     notes: [
