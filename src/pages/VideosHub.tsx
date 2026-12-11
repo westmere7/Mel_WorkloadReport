@@ -1456,29 +1456,54 @@ function Masonry({ videos, onOpen, scale }: { videos: HubVideo[]; onOpen: (v: Hu
     return () => ro.disconnect()
   }, [])
   const GAP = TOUCH ? 16 : 26
-  const cols = width ? Math.max(TOUCH && width < 600 ? 2 : 1, Math.floor((width + GAP) / (300 * scale + GAP))) : 1
+  const CAPTION = 40 // the small caption under each tile
+  const cols = width ? Math.max(TOUCH && width < 600 ? 2 : 1, Math.floor((width + GAP) / (380 * scale + GAP))) : 1
   const colW = width ? (width - GAP * (cols - 1)) / cols : 0
-  const columns = useMemo(() => {
-    const out: HubVideo[][] = Array.from({ length: cols }, () => [])
+  // Placement: each video into the shortest column; some wide / square ones (about 1 in 4, the same
+  // ones every time) become FEATURE tiles two columns wide — only where two neighbouring columns end
+  // at nearly the same height, so no real holes open up. Tall videos stay one column wide.
+  const layout = useMemo(() => {
     const heights = Array<number>(cols).fill(0)
+    const items: { v: HubVideo; x: number; y: number; w: number }[] = []
+    const hash = (k: string) => {
+      let h = 2166136261
+      for (let i = 0; i < k.length; i++) h = Math.imul(h ^ k.charCodeAt(i), 16777619) >>> 0
+      return h
+    }
     for (const v of videos) {
+      const r = v.ratio ?? 16 / 9
+      if (cols >= 2 && r >= 0.95 && hash(v.key) % 100 < 26) {
+        let best = -1
+        let bestTop = Infinity
+        for (let i = 0; i < cols - 1; i++) {
+          const top = Math.max(heights[i], heights[i + 1])
+          if (Math.abs(heights[i] - heights[i + 1]) < colW * 0.2 && top < bestTop) {
+            best = i
+            bestTop = top
+          }
+        }
+        if (best >= 0) {
+          const w = colW * 2 + GAP
+          items.push({ v, x: best * (colW + GAP), y: bestTop, w })
+          heights[best] = heights[best + 1] = bestTop + w / r + CAPTION + GAP
+          continue
+        }
+      }
       let c = 0
       for (let i = 1; i < cols; i++) if (heights[i] < heights[c] - 1) c = i
-      out[c].push(v)
-      // Tile height (+ the caption phones show under it) + the gap.
-      heights[c] += colW / (v.ratio ?? 16 / 9) + 40 + GAP // tile + its caption + the gap
+      items.push({ v, x: c * (colW + GAP), y: heights[c], w: colW })
+      heights[c] += colW / r + CAPTION + GAP
     }
-    return out
+    return { items, height: Math.max(0, ...heights) - GAP }
   }, [videos, cols, colW, GAP])
   return (
-    <div ref={ref} className="mt-6 flex items-start" style={{ gap: GAP }}>
-      {columns.map((col, i) => (
-        <div key={i} className="flex min-w-0 flex-1 flex-col" style={{ gap: GAP }}>
-          {col.map((v) => (
-            <VideoCard key={v.key} v={v} onOpen={onOpen} tile />
-          ))}
-        </div>
-      ))}
+    <div ref={ref} className="relative mt-6" style={{ height: width ? layout.height : undefined }}>
+      {width > 0 &&
+        layout.items.map(({ v, x, y, w }) => (
+          <div key={v.key} className="absolute" style={{ left: x, top: y, width: w }}>
+            <VideoCard v={v} onOpen={onOpen} tile />
+          </div>
+        ))}
     </div>
   )
 }

@@ -1858,3 +1858,8 @@ load), so it mixes shapes each visit but never jumps while browsing. Tiles alway
 under them (13px title, 11px "category · date", 6px below the tile; 26px gap to the next tile —
 16px on phones); the hover overlay now only carries the FA folder / Task pills. Note: the white pixel
 on some stills is RMIT's logo inside YouTube's own thumbnails, not the app.
+
+**v0.32.4 — bigger tiles, feature tiles.** `Masonry` is now absolutely positioned: columns ≈ 380px ×
+thumbScale (phones 2); ~26% of wide/square videos (hash of the key, so the same ones) span two columns
+when two neighbouring columns end within 20% of a column width of each other (no real holes); tall
+videos never span. Caption height 40px is part of every tile's slot.
