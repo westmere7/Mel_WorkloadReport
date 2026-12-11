@@ -1813,3 +1813,9 @@ are landscape. No layout uses it yet (planned: blurred fill, a vertical row, a t
 
 **Seen in.** VideoView settings → All videos → "Shape" toggle (off by default; localStorage
 `mwr.hub.showShape`) adds a last column (desktop table only).
+
+**v0.30.5.** `VideoDetail`: `video.shape === 'vertical'` → the dialog is `(100vh−2.5rem)·9/16 + 420px`
+wide and the player `aspect-[9/16]` (phones: 62vh tall, centred). Tested on "Studio life in
+Architectural Design" (player 512×910 at 1600×950). Shape detection notes for 1:1: hqdefault
+thumbnails of Shorts are cropped full-frame (no bars) and dark footage fools bar-measuring, so
+YouTube's free signals can't tell square reliably.

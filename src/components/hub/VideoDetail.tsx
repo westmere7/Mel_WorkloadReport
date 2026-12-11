@@ -55,6 +55,8 @@ export function VideoDetail({
   const folderMates = sameFolder(all, video)
   const src = `https://www.youtube-nocookie.com/embed/${video.videoId}?autoplay=1&rel=0&modestbranding=1&playsinline=1`
   const videoBox = useRef<HTMLDivElement>(null)
+  // A vertical video gets a 9:16 player (no black sides), with the details right beside it.
+  const vertical = video.shape === 'vertical'
 
   return createPortal(
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/85 p-3 backdrop-blur-md sm:p-5" onClick={onClose}>
@@ -63,12 +65,23 @@ export function VideoDetail({
         role="dialog"
         aria-label={video.title}
         onClick={(e) => e.stopPropagation()}
-        // Sized by the screen's height: the player gets the full height, the details 400px.
-        className="relative flex max-h-full w-full flex-col overflow-hidden rounded-2xl bg-black text-ink shadow-2xl lg:w-[min(100%,calc((100vh-2.5rem)*16/9+420px))] lg:flex-row"
+        // Sized by the screen's height: the player gets the full height (16:9, or 9:16 for a
+        // vertical video), the details 420px beside it.
+        className={cx(
+          'relative flex max-h-full w-full flex-col overflow-hidden rounded-2xl bg-black text-ink shadow-2xl lg:flex-row',
+          vertical ? 'lg:w-[min(100%,calc((100vh-2.5rem)*9/16+420px))]' : 'lg:w-[min(100%,calc((100vh-2.5rem)*16/9+420px))]',
+        )}
       >
         {/* ── The video ── */}
         <div className="flex min-w-0 flex-none items-center bg-black lg:flex-1">
-          <div ref={videoBox} className="relative aspect-video w-full bg-black">
+          <div
+            ref={videoBox}
+            className={cx(
+              'relative bg-black',
+              // Vertical: phones give it most of the screen's height (centred); computers the full height.
+              vertical ? 'mx-auto aspect-[9/16] h-[62vh] max-w-full lg:h-auto lg:w-full' : 'aspect-video w-full',
+            )}
+          >
             <iframe
               key={video.key}
               src={src}
