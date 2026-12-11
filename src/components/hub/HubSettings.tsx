@@ -13,7 +13,7 @@ import { VideoViewPrefs } from '../VideoViewPrefs'
 import { VideoSpecsPicker, specsText, type Specs } from '../VideoSpecs'
 import { RemoveVideoDialog } from './RemoveVideoDialog'
 import { ClearButton } from '../ui/ClearButton'
-import { MIN_COVER_VIDEOS, isCoverVideo, type HubVideo } from '../../lib/hubVideos'
+import { MIN_COVER_VIDEOS, coverEligible, isCoverVideo, type HubVideo } from '../../lib/hubVideos'
 import { DEFAULT_SETTINGS } from '../../constants'
 import type { StandaloneVideo, VideoShape } from '../../types'
 
@@ -89,12 +89,20 @@ export function HubSettings({
   }, [videos, q, source])
   const counts = { all: videos.length, task: videos.filter((v) => !v.standaloneId).length, hub: videos.filter((v) => v.standaloneId).length }
 
-  // Which videos may be Home's cover: all by default (new ones too), at least MIN_COVER_VIDEOS.
+  // Which videos may be Home's cover: every landscape one by default (new ones too), at least
+  // MIN_COVER_VIDEOS. Vertical / square videos never can (they'd be cropped to fit the wide cover).
   const prefs = settings.videoHub ?? DEFAULT_SETTINGS.videoHub
   const excluded = prefs.coverExcluded
   const onCover = videos.filter((v) => isCoverVideo(v, videos, excluded)).length
-  const coverLocked = videos.length <= MIN_COVER_VIDEOS
+  const coverLocked = videos.filter(coverEligible).length <= MIN_COVER_VIDEOS
   const coverState = (v: HubVideo) => {
+    if (!coverEligible(v))
+      return {
+        on: false,
+        blocked: true,
+        notLandscape: true,
+        why: `Only landscape videos can be the cover — a ${v.shape === 'square' ? 'square' : 'vertical'} video would be cropped to fit Home’s wide cover`,
+      }
     const on = isCoverVideo(v, videos, excluded)
     const blocked = coverLocked || (on && onCover <= MIN_COVER_VIDEOS)
     const why = coverLocked
@@ -104,7 +112,7 @@ export function HubSettings({
         : on
           ? 'Can be the cover on Home — untick to keep it off'
           : 'Kept off the cover — tick to allow it'
-    return { on, blocked, why }
+    return { on, blocked, why, notLandscape: false }
   }
   const toggleCover = (v: HubVideo) => {
     const { on, blocked } = coverState(v)
@@ -115,7 +123,7 @@ export function HubSettings({
     void saveSettings({ ...settings, videoHub: { ...prefs, coverExcluded: next } })
   }
   const coverBox = (v: HubVideo, small = false) => {
-    const { on, blocked, why } = coverState(v)
+    const { on, blocked, why, notLandscape } = coverState(v)
     return (
       <button
         type="button"
@@ -129,7 +137,8 @@ export function HubSettings({
           'flex shrink-0 items-center justify-center rounded-md border transition',
           small ? 'h-[18px] w-[18px]' : 'h-5 w-5',
           on ? 'border-rmit-red bg-rmit-red text-white' : 'border-line bg-card hover:border-faint',
-          blocked ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
+          // Not landscape: greyed right out (it can never be the cover).
+          notLandscape ? 'cursor-not-allowed border-dashed bg-subtle opacity-40' : blocked ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
         )}
       >
         {on && <Check className={small ? 'h-3 w-3' : 'h-3.5 w-3.5'} strokeWidth={3} />}

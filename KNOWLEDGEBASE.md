@@ -1874,3 +1874,9 @@ ratio-aware `YtPlayer` and the full view (v0.31.0) are unchanged.
 video's ratio differs from the box by >3%, the player is clipped to the picture's own area (centred,
 whole) and a blurred, dimmed copy of the still (`blur-2xl brightness-75 scale-125`) fills the box,
 fading in with the video. The Home cover keeps `fit="cover"`.
+
+**v0.32.7 — landscape-only cover.** `hubVideos.coverEligible(v)` = shape unknown or 'landscape'.
+`isCoverVideo` is false for others; the MIN_COVER_VIDEOS rule counts landscape videos only;
+`coverPool` picks from ticked landscape videos (falls back to all landscape, then all — never empty).
+VideoView settings: a non-landscape video's cover tick is greyed (dashed, 40%), `aria-disabled`,
+with the tooltip "Only landscape videos can be the cover — a vertical/square video would be cropped…".

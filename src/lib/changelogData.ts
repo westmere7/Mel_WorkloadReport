@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.32.7',
+    date: '2026-12-11',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'VideoView: only landscape videos can be featured on Home’s cover. In VideoView settings, vertical and square videos have their cover tick greyed out, with a note saying why.',
+      },
+    ],
+  },
+  {
     version: '0.32.6',
     date: '2026-12-11',
     notes: [

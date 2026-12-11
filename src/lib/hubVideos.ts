@@ -54,10 +54,15 @@ export interface HubVideo {
 /** The cover always has at least this many to pick from (fewer videos → all of them). */
 export const MIN_COVER_VIDEOS = 3
 
-/** Can this video be a cover? Everything is, unless unticked — and with MIN_COVER_VIDEOS or
- *  fewer videos, all of them are. */
+/** Only landscape (wide) videos can be the cover — a vertical or square one would be cropped to
+ *  fit Home's wide cover. A video whose shape isn't known yet counts as landscape. */
+export const coverEligible = (v: HubVideo) => !v.shape || v.shape === 'landscape'
+
+/** Can this video be a cover? Every landscape video is, unless unticked — and with
+ *  MIN_COVER_VIDEOS or fewer landscape videos, all of them are. */
 export function isCoverVideo(v: HubVideo, all: HubVideo[], excluded: string[]) {
-  return all.length <= MIN_COVER_VIDEOS || !excluded.includes(v.key)
+  if (!coverEligible(v)) return false
+  return all.filter(coverEligible).length <= MIN_COVER_VIDEOS || !excluded.includes(v.key)
 }
 
 /**
@@ -65,8 +70,10 @@ export function isCoverVideo(v: HubVideo, all: HubVideo[], excluded: string[]) {
  * MIN_COVER_VIDEOS are ticked (e.g. after ticked ones were deleted), so the cover never runs dry.
  */
 export function coverPool(all: HubVideo[], excluded: string[]) {
-  const ticked = all.filter((v) => isCoverVideo(v, all, excluded))
-  return ticked.length >= Math.min(MIN_COVER_VIDEOS, all.length) ? ticked : all
+  const wide = all.filter(coverEligible)
+  const ticked = wide.filter((v) => isCoverVideo(v, all, excluded))
+  if (ticked.length >= Math.min(MIN_COVER_VIDEOS, wide.length)) return ticked
+  return wide.length ? wide : all // never run dry
 }
 
 /** Where videos saved before categories existed (or whose categories were all removed) go. */
