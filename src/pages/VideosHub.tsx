@@ -1241,7 +1241,7 @@ function Row({ title, videos, onOpen, onSeeAll }: { title: string; videos: HubVi
       {/* py leaves room for a card to lift on hover inside the scroller. */}
       <div ref={ref} onScroll={update} {...drag} className="hub-row mt-1 flex snap-x gap-4 overflow-x-auto scroll-smooth py-4 sm:gap-7">
         {videos.map((v) => (
-          <VideoCard key={v.key} v={v} onOpen={onOpen} />
+          <VideoCard key={v.key} v={v} onOpen={onOpen} tile inRow />
         ))}
       </div>
       {!edges.start && <ArrowBtn side="left" onClick={() => scroll(-1)} />}
@@ -1593,7 +1593,7 @@ function Masonry({ videos, onOpen, scale }: { videos: HubVideo[]; onOpen: (v: Hu
 const TILE_PILL =
   'pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur transition hover:bg-white/30'
 
-function VideoCard({ v, onOpen, fluid, tile }: { v: HubVideo; onOpen: (v: HubVideo) => void; fluid?: boolean; tile?: boolean }) {
+function VideoCard({ v, onOpen, fluid, tile, inRow }: { v: HubVideo; onOpen: (v: HubVideo) => void; fluid?: boolean; tile?: boolean; inRow?: boolean }) {
   const openTask = useContext(OpenTaskContext)
   const actions = useContext(CardActionsContext)
   const { settings } = useStore()
@@ -1624,7 +1624,14 @@ function VideoCard({ v, onOpen, fluid, tile }: { v: HubVideo; onOpen: (v: HubVid
   useEffect(() => () => window.clearTimeout(timer.current), [])
   return (
     // Pressing (to drag the row) cancels a pending peek.
-    <div onMouseEnter={start} onMouseLeave={stop} onPointerDown={cancel} className={cx('group shrink-0', tile ? 'w-full' : cx('snap-start', fluid ? 'w-full' : 'w-[var(--cw)]'))}>
+    <div
+      onMouseEnter={start}
+      onMouseLeave={stop}
+      onPointerDown={cancel}
+      // In a row, every tile is as tall as a 16:9 card of the row's width (--cw) and as wide as its video's shape makes it.
+      style={tile && inRow ? { width: `calc(var(--cw) * ${((9 / 16) * (v.ratio ?? 16 / 9)).toFixed(4)})` } : undefined}
+      className={cx('group shrink-0', tile ? (inRow ? 'snap-start' : 'w-full') : cx('snap-start', fluid ? 'w-full' : 'w-[var(--cw)]'))}
+    >
       <div
         ref={box}
         // Tiles take the video's own shape (masonry); row cards are 16:9.
@@ -1669,8 +1676,8 @@ function VideoCard({ v, onOpen, fluid, tile }: { v: HubVideo; onOpen: (v: HubVid
         {/* Tiles: the title, date and links appear only on hover, over a soft shade at the bottom. */}
         {tile && !TOUCH && (
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] bg-gradient-to-t from-black/80 via-black/40 to-transparent px-4 pb-3.5 pt-14 opacity-0 transition duration-300 group-hover:opacity-100">
-            <p className="line-clamp-2 text-[15px] font-semibold leading-snug text-white">{v.title}</p>
-            <p className="mt-0.5 text-xs text-white/70">
+            <p className={cx('font-semibold leading-snug text-white', (v.ratio ?? 16 / 9) < 0.8 ? 'line-clamp-3 text-[13px]' : 'line-clamp-2 text-[15px]')}>{v.title}</p>
+            <p className="mt-0.5 truncate text-xs text-white/70">
               {v.category} · {formatDate(v.date)}
             </p>
             {(v.faUrl || v.taskId) && (

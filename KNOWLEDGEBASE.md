@@ -1844,3 +1844,7 @@ shortest column by its tile height (colW ÷ ratio, 16:9 until known). `VideoCard
 `aspect-ratio: ratio`, no caption under it on hover devices — a bottom gradient overlay shows title,
 category · date and FA / Task pills on hover; touch devices keep a small caption. Home's rows are
 unchanged (16:9 cards).
+
+**v0.32.1 — Home rows.** Row cards are tiles too (`VideoCard tile inRow`): height = a 16:9 card of the
+row width (`--cw × 9/16`), width = that × the video's ratio; hover overlay as in the masonry (tall
+tiles: 3-line title, smaller text).

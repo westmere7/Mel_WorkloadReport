@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.32.1',
+    date: '2026-12-11',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'VideoView Home: the rows show every video at its own shape too — the same height, side by side, with the title and date on hover.',
+      },
+    ],
+  },
+  {
     version: '0.32.0',
     date: '2026-12-11',
     notes: [
