@@ -549,6 +549,7 @@ export function normalizeHubVideos(raw: unknown): StandaloneVideo[] {
       ...(typeof r.addedBy === 'string' && r.addedBy ? { addedBy: r.addedBy } : {}),
       ...(cleanList(r.sizes).length ? { sizes: cleanList(r.sizes) } : {}),
       ...(cleanList(r.lengths).length ? { lengths: cleanList(r.lengths) } : {}),
+      ...(r.shape === 'vertical' || r.shape === 'landscape' ? { shape: r.shape } : {}),
     })
   }
   return out

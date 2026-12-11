@@ -1,4 +1,4 @@
-import type { AssetLine, PublicationFile, PublicationInfo, ShowcaseVideo, TaskImage, TaskLinks } from '../types'
+import type { AssetLine, PublicationFile, PublicationInfo, ShowcaseVideo, TaskImage, TaskLinks, VideoShape } from '../types'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // A task's ASSET LINES: each deliverable's name, its FA (final artwork) link — where
@@ -343,6 +343,22 @@ export async function youtubeTitle(videoId: string): Promise<string | undefined>
   }
 }
 
+/**
+ * A YouTube video's shape. YouTube's oEmbed answer for the SHORTS form of the link reports the
+ * player's real proportions — 113×200 for a vertical video, 200×113 for a wide one (the plain
+ * watch-link form always answers roughly 16:9, so it can't tell). Undefined if unreachable.
+ */
+export async function youtubeShape(videoId: string): Promise<VideoShape | undefined> {
+  try {
+    const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/shorts/${videoId}`)}&format=json`)
+    if (!res.ok) return undefined
+    const j = (await res.json()) as { width?: number; height?: number }
+    return j.width && j.height ? (j.height > j.width ? 'vertical' : 'landscape') : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** Drops a trailing channel tag ("… | RMIT University") and doubled spaces. */
 export const tidyVideoTitle = (t: string) =>
   t
@@ -350,7 +366,9 @@ export const tidyVideoTitle = (t: string) =>
     .replace(/\s{2,}/g, ' ')
     .trim()
 
-export async function verifyVideo(p: { provider: 'youtube' | 'vimeo'; videoId: string; url: string }): Promise<{ ok: true; title?: string; thumb?: string } | { ok: false; reason: string }> {
+export async function verifyVideo(
+  p: { provider: 'youtube' | 'vimeo'; videoId: string; url: string },
+): Promise<{ ok: true; title?: string; thumb?: string; shape?: VideoShape } | { ok: false; reason: string }> {
   if (p.provider === 'youtube') {
     const ok = await new Promise<boolean>((resolve) => {
       const img = new Image()
@@ -367,13 +385,16 @@ export async function verifyVideo(p: { provider: 'youtube' | 'vimeo'; videoId: s
     })
     if (!ok) return { ok: false, reason: 'YouTube has no public video at that link (deleted, private or mistyped?).' }
     // Its title is kept with the video (the Videos Hub's default name for it); unlisted videos have one too.
-    return { ok: true, title: await youtubeTitle(p.videoId) }
+    // So is its shape (vertical / landscape), for laying vertical videos out properly.
+    const [title, shape] = await Promise.all([youtubeTitle(p.videoId), youtubeShape(p.videoId)])
+    return { ok: true, title, ...(shape ? { shape } : {}) }
   }
   try {
     const res = await fetch(`https://vimeo.com/api/oembed.json?url=${encodeURIComponent(`https://vimeo.com/${p.videoId}`)}`)
     if (!res.ok) return { ok: false, reason: 'Vimeo has no public video at that link (deleted, private or mistyped?).' }
-    const j = (await res.json()) as { title?: string; thumbnail_url?: string }
-    return { ok: true, title: j.title, thumb: j.thumbnail_url }
+    const j = (await res.json()) as { title?: string; thumbnail_url?: string; width?: number; height?: number }
+    const shape: VideoShape | undefined = j.width && j.height ? (j.height > j.width ? 'vertical' : 'landscape') : undefined
+    return { ok: true, title: j.title, thumb: j.thumbnail_url, ...(shape ? { shape } : {}) }
   } catch {
     return { ok: false, reason: 'Couldn’t reach Vimeo to check that video — try again.' }
   }
@@ -381,7 +402,7 @@ export async function verifyVideo(p: { provider: 'youtube' | 'vimeo'; videoId: s
 
 export function makeVideo(
   p: { provider: 'youtube' | 'vimeo'; videoId: string; url: string },
-  extra: { title?: string; thumb?: string; categories?: string[]; sizes?: string[]; lengths?: string[] } = {},
+  extra: { title?: string; thumb?: string; categories?: string[]; sizes?: string[]; lengths?: string[]; shape?: VideoShape } = {},
 ): ShowcaseVideo {
   return {
     id: newId(),
@@ -393,6 +414,7 @@ export function makeVideo(
     categories: [...(extra.categories ?? [])],
     ...(extra.sizes?.length ? { sizes: [...extra.sizes] } : {}),
     ...(extra.lengths?.length ? { lengths: [...extra.lengths] } : {}),
+    ...(extra.shape ? { shape: extra.shape } : {}),
     addedAt: localToday(),
   }
 }

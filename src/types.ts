@@ -101,6 +101,9 @@ export interface TaskImage {
 }
 
 /** A demo video, by link (YouTube or Vimeo) — never uploaded. Verified before it can be saved. */
+/** A video's shape, as its provider reports it: tall (9:16 and the like) or wide. */
+export type VideoShape = 'vertical' | 'landscape'
+
 export interface ShowcaseVideo {
   id: string
   /** The link as given (normalised). */
@@ -124,6 +127,8 @@ export interface ShowcaseVideo {
    *  — picked from the presets in Settings → VideoView. */
   sizes?: string[]
   lengths?: string[]
+  /** Its shape, asked of YouTube / Vimeo when it was added (absent on older videos). */
+  shape?: VideoShape
 }
 
 /**
@@ -148,6 +153,8 @@ export interface StandaloneVideo {
   /** Other versions in the FA folder (see ShowcaseVideo.sizes / lengths). */
   sizes?: string[]
   lengths?: string[]
+  /** Its shape, asked of YouTube when it was added. */
+  shape?: VideoShape
 }
 
 /** Videos Hub display preferences (Settings → Videos Hub). */

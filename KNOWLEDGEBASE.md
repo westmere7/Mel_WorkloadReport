@@ -1795,3 +1795,21 @@ task" links (leaving Assets still runs `closeAssets` checks; a new task's Assets
 to details"). The Modal no longer narrows for `.task-assets-panel` (the panel centres itself at
 max-w-6xl), and wide modals sit at 6vh from the top on desktop instead of centring, so switching
 tabs never moves the header.
+
+## 37. Video shape (vertical / landscape) ⚠️ v0.30.4
+
+**How it's known.** `links.youtubeShape(id)` asks YouTube's public oEmbed for the **Shorts form**
+of the link (`youtube.com/shorts/<id>`): it answers 113×200 for a vertical video, 200×113 for a
+wide one. (The `watch?v=` form is useless here — always ~16:9, once 4:3 for a Short. Other
+signals checked: `/shorts/<id>` answers 200 for Shorts vs 303 → watch for normal videos, and
+`i.ytimg.com/vi/<id>/oardefault.jpg` exists only for some Shorts — server-side only, not used.)
+CORS allows the app's origin. Vimeo: its oEmbed width/height.
+
+**Stored.** `verifyVideo` returns `shape`; `makeVideo` / the hub's `VideoForm` save it as
+`ShowcaseVideo.shape` / `StandaloneVideo.shape` (`normalizeHubVideos` keeps it; task lines keep
+whole video objects). `HubVideo.shape`: stored, else `useYoutubeShapes` looks it up once per
+browser (localStorage `mwr.hub.ytShapes`) — never written back. All 47 videos as of 2026-12-11
+are landscape. No layout uses it yet (planned: blurred fill, a vertical row, a tall player).
+
+**Seen in.** VideoView settings → All videos → "Shape" toggle (off by default; localStorage
+`mwr.hub.showShape`) adds a last column (desktop table only).

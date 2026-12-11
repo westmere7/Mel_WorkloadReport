@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../data/store'
 import { faKey } from './faLinks'
-import { tidyVideoTitle, youtubeTitle } from './links'
+import { tidyVideoTitle, youtubeShape, youtubeTitle } from './links'
 import { DEMO_VIDEOS } from '../data/demoVideos'
-import type { StandaloneVideo, Task, VideoCategory, VideoHubPrefs } from '../types'
+import type { StandaloneVideo, Task, VideoCategory, VideoHubPrefs, VideoShape } from '../types'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The Videos Hub's catalogue. Real entries come from tasks: every YouTube video on
@@ -37,6 +37,8 @@ export interface HubVideo {
   faUrl: string
   /** Other versions in the FA folder: sizes ("9:16") and lengths ("15s"). */
   sizes: string[]
+  /** Vertical or landscape — stored when added, else looked up (see useYoutubeShapes); undefined while unknown. */
+  shape?: VideoShape
   lengths: string[]
   /** Demo content (not from a task). */
   demo?: boolean
@@ -119,6 +121,7 @@ export function videosFromTasks(
             faUrl: line.faUrl,
             sizes: v.sizes ?? [],
             lengths: v.lengths ?? [],
+            ...(v.shape ? { shape: v.shape } : {}),
           })
         }
   }
@@ -145,6 +148,7 @@ export function videosFromHub(list: StandaloneVideo[], cats: VideoCategory[]): H
       faUrl: v.faUrl,
       sizes: v.sizes ?? [],
       lengths: v.lengths ?? [],
+      ...(v.shape ? { shape: v.shape } : {}),
       standaloneId: v.id,
     }
   })
@@ -158,12 +162,54 @@ export function useHubVideos(): HubVideo[] {
   const cats = settings.videoCategories
   const source = settings.videoHub?.titleSource ?? 'youtube'
   const ytTitles = useYoutubeTitles(tasks, source === 'youtube')
-  return useMemo(
+  const list = useMemo(
     () =>
       [...videosFromTasks(tasks, cats, source, ytTitles), ...videosFromHub(settings.hubVideos ?? [], cats), ...(SHOW_DEMO_VIDEOS ? DEMO_VIDEOS : [])].sort(byDate),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [tasks, cats, source, ytTitles, settings.hubVideos],
   )
+  // Videos saved before shapes were kept: their shape, looked up once (this browser).
+  const shapes = useYoutubeShapes(list)
+  return useMemo(() => list.map((v) => (v.shape || !shapes[v.videoId] ? v : { ...v, shape: shapes[v.videoId] })), [list, shapes])
+}
+
+const YT_SHAPES_KEY = 'mwr.hub.ytShapes'
+
+/** Shapes (vertical / landscape) for videos saved without one — asked of YouTube once and
+ *  remembered in this browser. Like the titles, never written back (the hub is read-only). */
+function useYoutubeShapes(videos: HubVideo[]): Record<string, VideoShape> {
+  const [shapes, setShapes] = useState<Record<string, VideoShape>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(YT_SHAPES_KEY) ?? '{}') as Record<string, VideoShape>
+    } catch {
+      return {}
+    }
+  })
+  const missing = useMemo(() => [...new Set(videos.filter((v) => !v.shape && !v.demo && !shapes[v.videoId]).map((v) => v.videoId))], [videos, shapes])
+  const key = missing.join(',')
+  useEffect(() => {
+    if (!missing.length) return
+    let live = true
+    void Promise.all(missing.map(async (id) => [id, await youtubeShape(id)] as const)).then((found) => {
+      if (!live) return
+      const add = Object.fromEntries(found.filter((f): f is readonly [string, VideoShape] => !!f[1]))
+      if (!Object.keys(add).length) return
+      setShapes((prev) => {
+        const next = { ...prev, ...add }
+        try {
+          localStorage.setItem(YT_SHAPES_KEY, JSON.stringify(next))
+        } catch {
+          /* storage unavailable — fine, they're asked again next visit */
+        }
+        return next
+      })
+    })
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  return shapes
 }
 
 const YT_TITLES_KEY = 'mwr.hub.ytTitles'

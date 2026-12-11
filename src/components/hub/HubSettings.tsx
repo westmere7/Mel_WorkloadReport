@@ -15,7 +15,7 @@ import { RemoveVideoDialog } from './RemoveVideoDialog'
 import { ClearButton } from '../ui/ClearButton'
 import { MIN_COVER_VIDEOS, isCoverVideo, type HubVideo } from '../../lib/hubVideos'
 import { DEFAULT_SETTINGS } from '../../constants'
-import type { StandaloneVideo } from '../../types'
+import type { StandaloneVideo, VideoShape } from '../../types'
 
 const today = () => {
   const d = new Date()
@@ -42,6 +42,23 @@ export function HubSettings({
   const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState<HubVideo | null>(null)
   const [q, setQ] = useState('')
+  // A dev-side column: each video's shape (vertical / landscape, from YouTube). Off by default; remembered.
+  const [showShape, setShowShape] = useState(() => {
+    try {
+      return localStorage.getItem('mwr.hub.showShape') === '1'
+    } catch {
+      return false
+    }
+  })
+  const toggleShape = () =>
+    setShowShape((on) => {
+      try {
+        localStorage.setItem('mwr.hub.showShape', on ? '0' : '1')
+      } catch {
+        /* fine */
+      }
+      return !on
+    })
   const [source, setSource] = useState<'all' | 'task' | 'hub'>('all')
   const [tab, setTabState] = useState<'settings' | 'videos'>(() => {
     try {
@@ -202,6 +219,18 @@ export function HubSettings({
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            onClick={toggleShape}
+            aria-pressed={showShape}
+            title="Show each video's shape (vertical / landscape, as YouTube reports it)"
+            className={cx(
+              'hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold transition md:inline-flex',
+              showShape ? 'bg-subtle text-ink' : 'text-faint hover:text-ink',
+            )}
+          >
+            <ShapeIcon shape="vertical" /> Shape
+          </button>
           <label className="flex h-9 w-full items-center gap-2 rounded-xl bg-subtle px-3 sm:w-64">
             <Search className="h-4 w-4 shrink-0 text-faint" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search videos" aria-label="Search videos" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-faint" />
@@ -282,7 +311,12 @@ export function HubSettings({
                 <th className="px-4 py-3.5 font-bold">Source</th>
                 <th className="px-4 py-3.5 font-bold">Final artwork</th>
                 <th className="px-4 py-3.5 font-bold">Uploaded</th>
-                <th className="w-24 py-3.5 pl-4 pr-6 sm:pr-8" aria-label="Actions" />
+                <th className={cx('w-24 py-3.5 pl-4', showShape ? 'pr-2' : 'pr-6 sm:pr-8')} aria-label="Actions" />
+                {showShape && (
+                  <th className="w-24 py-3.5 pl-2 pr-6 font-bold sm:pr-8" title="As YouTube reports it">
+                    Shape
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-line border-t border-line">
@@ -343,18 +377,30 @@ export function HubSettings({
                       )}
                     </td>
                     <td className="whitespace-nowrap px-4 py-4 text-muted">{formatDate(v.date)}</td>
-                    <td className="py-4 pl-4 pr-6 text-right sm:pr-8">
+                    <td className={cx('py-4 pl-4 text-right', showShape ? 'pr-2' : 'pr-6 sm:pr-8')}>
                       {/* Edit (a task video opens its task's Assets) and remove (a task video asks: link or whole line). */}
                       <span className="inline-flex items-center gap-0.5">
                         <RowActions v={v} own={own} onEdit={() => (own ? setEditing(own) : onOpenTask(v.taskId!, 'assets'))} onRemove={() => setRemoving(v)} />
                       </span>
                     </td>
+                    {showShape && (
+                      <td className="whitespace-nowrap py-4 pl-2 pr-6 text-[11px] text-faint sm:pr-8">
+                        {v.shape ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            <ShapeIcon shape={v.shape} />
+                            {v.shape === 'vertical' ? 'Vertical' : 'Landscape'}
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                    )}
                   </tr>
                 )
               })}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-7 py-12 text-center text-sm text-muted">
+                  <td colSpan={showShape ? 9 : 8} className="px-7 py-12 text-center text-sm text-muted">
                     {videos.length ? 'Nothing matches.' : 'No videos yet — use Add external videos, or put a YouTube link on a task’s asset line.'}
                   </td>
                 </tr>
@@ -377,6 +423,11 @@ export function HubSettings({
       <RemoveVideoDialog video={removing} onClose={() => setRemoving(null)} />
     </div>
   )
+}
+
+/** A tiny outline rectangle: tall for vertical, wide for landscape. */
+function ShapeIcon({ shape }: { shape: VideoShape }) {
+  return <span aria-hidden className={cx('inline-block shrink-0 rounded-[2px] border-[1.5px] border-current', shape === 'vertical' ? 'h-3 w-[7px]' : 'h-[7px] w-3')} />
 }
 
 /** Add (no `initial`) or edit a hub video: YouTube link (checked), title, categories, FA link, date, description. */
@@ -403,8 +454,8 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
   const dupe = ytId ? all.find((v) => v.videoId === ytId && v.standaloneId !== initial?.id) : undefined
 
   // Check the video with YouTube a moment after the link looks right; take its title.
-  const [check, setCheck] = useState<{ id: string; state: 'checking' | 'ok' | 'bad'; reason?: string } | null>(
-    initial ? { id: initial.videoId, state: 'ok' } : null,
+  const [check, setCheck] = useState<{ id: string; state: 'checking' | 'ok' | 'bad'; reason?: string; shape?: VideoShape } | null>(
+    initial ? { id: initial.videoId, state: 'ok', shape: initial.shape } : null,
   )
   useEffect(() => {
     if (!ytId || (initial && ytId === initial.videoId)) return
@@ -414,7 +465,7 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
       const res = await verifyVideo({ provider: 'youtube', videoId: ytId, url })
       if (!live) return
       if (!res.ok) return setCheck({ id: ytId, state: 'bad', reason: res.reason })
-      setCheck({ id: ytId, state: 'ok' })
+      setCheck({ id: ytId, state: 'ok', shape: res.shape })
       if (!titleTouched && res.title) setTitle(res.title)
     }, 450)
     return () => {
@@ -454,6 +505,7 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
       ...(description.trim() ? { description: description.trim() } : {}),
       ...(specs.sizes.length ? { sizes: specs.sizes } : {}),
       ...(specs.lengths.length ? { lengths: specs.lengths } : {}),
+      ...(check?.id === ytId && check.shape ? { shape: check.shape } : {}),
       ...(initial?.addedBy ? { addedBy: initial.addedBy } : user ? { addedBy: user } : {}),
     }
     try {

@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.30.4',
+    date: '2026-12-11',
+    notes: [
+      {
+        kind: 'new',
+        text: 'Videos now know their shape: when a video is added, YouTube (or Vimeo) is asked whether it’s vertical or landscape, and it’s kept with the video. Older videos are looked up automatically. VideoView settings → All videos has a “Shape” column (off until switched on).',
+      },
+    ],
+  },
+  {
     version: '0.30.3',
     date: '2026-12-07',
     notes: [
