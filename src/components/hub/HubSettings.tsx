@@ -401,13 +401,14 @@ export function HubSettings({
                         <button type="button" onClick={() => onOpenVideo(v)} title={`Watch ${v.title}`} className="relative h-12 w-[86px] shrink-0 overflow-hidden rounded-lg">
                           <Poster videoId={v.videoId} ratio={v.ratio} />
                         </button>
-                        <InlineText
-                          value={v.title}
-                          label={`Title of ${v.title}`}
-                          className="max-w-[30rem] font-semibold"
-                          validate={(t) => (t.trim() ? null : 'A title is needed')}
-                          onSave={(t) => saveVideo(v, { title: t.trim() })}
-                        />
+                        <button
+                          type="button"
+                          onClick={() => (own ? setEditing(own) : onOpenTask(v.taskId!, 'assets'))}
+                          title={own ? 'Edit this video' : 'Edit on its task (opens the task’s assets)'}
+                          className="line-clamp-2 max-w-[30rem] text-left font-semibold transition hover:text-rmit-red"
+                        >
+                          {v.title}
+                        </button>
                       </div>
                     </td>
                     <td className="px-4 py-4">
@@ -422,7 +423,7 @@ export function HubSettings({
                     {/* Specs: the other sizes / lengths in the FA folder. */}
                     <td className="px-4 py-4 text-xs text-muted">
                       <div className="max-w-[12rem]">
-                        <VideoSpecsPicker value={{ sizes: v.sizes, lengths: v.lengths }} onChange={(sp) => void saveVideo(v, { sizes: sp.sizes, lengths: sp.lengths })} label={`Other versions of ${v.title}`} />
+                        <VideoSpecsPicker value={{ sizes: v.sizes, lengths: v.lengths }} onChange={(sp) => void saveVideo(v, { sizes: sp.sizes, lengths: sp.lengths })} label={`Other versions of ${v.title}`} emptyText="—" />
                       </div>
                     </td>
                     {/* Cover: after the specs (at the far left it read like "select rows"). */}

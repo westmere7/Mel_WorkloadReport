@@ -1890,3 +1890,7 @@ line (`faUrl`; `name` when titles come from asset names on a one-video line) and
 Categories, Specs, Cover, Source, Final artwork, Uploaded. **Fix:** `linesSignature` now includes each
 video's `title` and `addedAt` — before, `updateTask`'s "nothing changed" check (taskLog.diffTask)
 silently skipped title/date-only edits.
+
+**v0.32.9.** All videos list: the name is no longer renamed in place — it opens the edit panel (own video
+→ `VideoForm`; task video → `HubTaskModal` on Assets), like the row's pencil. `VideoSpecsPicker`
+gained `emptyText` (the list passes "—").

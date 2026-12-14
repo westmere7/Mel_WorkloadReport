@@ -25,7 +25,20 @@ function usePresets(): Specs {
 }
 
 /** One compact button ("Other versions ▾" / "16:9, 9:16 · 15s"); opens two checklists. */
-export function VideoSpecsPicker({ value, onChange, block = false, label = 'Other versions' }: { value: Specs; onChange: (v: Specs) => void; block?: boolean; label?: string }) {
+export function VideoSpecsPicker({
+  value,
+  onChange,
+  block = false,
+  label = 'Other versions',
+  emptyText = 'Other versions',
+}: {
+  value: Specs
+  onChange: (v: Specs) => void
+  block?: boolean
+  label?: string
+  /** What the button says when nothing is picked (a list shows "—"). */
+  emptyText?: string
+}) {
   const presets = usePresets()
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
@@ -114,7 +127,7 @@ export function VideoSpecsPicker({ value, onChange, block = false, label = 'Othe
           open ? 'border-ink/40 text-ink' : 'border-line hover:border-ink/30',
         )}
       >
-        <span className={cx('truncate', text ? 'font-medium text-ink' : 'text-muted')}>{text || 'Other versions'}</span>
+        <span className={cx('truncate', text ? 'font-medium text-ink' : 'text-muted')}>{text || emptyText}</span>
         <ChevronDown className={cx('h-3.5 w-3.5 shrink-0 text-faint transition-transform', block && 'ml-auto', open && 'rotate-180')} />
       </button>
       {open &&

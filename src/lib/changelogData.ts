@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.32.9',
+    date: '2026-12-14',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'VideoView settings → All videos: clicking a video’s name opens its edit panel (a task video: its task’s Assets), and videos with no other versions show “—” under Specs.',
+      },
+    ],
+  },
+  {
     version: '0.32.8',
     date: '2026-12-14',
     notes: [
