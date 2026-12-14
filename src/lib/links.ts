@@ -166,7 +166,8 @@ export const linesSignature = (lines: AssetLine[]) =>
       l.name.trim(),
       l.faUrl.trim(),
       l.imageIds.join(','),
-      l.videos.map((v) => `${v.provider}:${v.videoId}:${(v.categories ?? []).join('+')}:${(v.sizes ?? []).join('+')}:${(v.lengths ?? []).join('+')}`).join(','),
+      // Title and upload date count too (both can be edited from VideoView settings).
+      l.videos.map((v) => `${v.provider}:${v.videoId}:${(v.categories ?? []).join('+')}:${(v.sizes ?? []).join('+')}:${(v.lengths ?? []).join('+')}:${v.title ?? ''}:${v.addedAt ?? ''}`).join(','),
       // PDFs and the publication's details count as changes too.
       (l.publications ?? []).map((p) => `${p.id}:${p.language}`).join(','),
       JSON.stringify(l.publication ?? null),

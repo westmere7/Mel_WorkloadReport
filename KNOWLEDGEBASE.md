@@ -1880,3 +1880,13 @@ fading in with the video. The Home cover keeps `fit="cover"`.
 `coverPool` picks from ticked landscape videos (falls back to all landscape, then all — never empty).
 VideoView settings: a non-landscape video's cover tick is greyed (dashed, 40%), `aria-disabled`,
 with the tooltip "Only landscape videos can be the cover — a vertical/square video would be cropped…".
+
+**v0.32.8 — edit in the All videos list.** `HubSettings` `saveVideo(v, patch)`: standalone videos →
+`settings.hubVideos`; task videos → `updateTask` built from the task's current values, patching the
+line (`faUrl`; `name` when titles come from asset names on a one-video line) and the video (`title`,
+`categories` ids, `sizes`, `lengths`, `addedAt`). Cells: `InlineText` (title, FA link — validated with
+`checkAssetUrl`, Enter/blur saves, Esc cancels), `VideoCategoryPicker` (never saves an empty list),
+`VideoSpecsPicker`, `InlineDate`. Save failures show a line above the table. Column order: Video,
+Categories, Specs, Cover, Source, Final artwork, Uploaded. **Fix:** `linesSignature` now includes each
+video's `title` and `addedAt` — before, `updateTask`'s "nothing changed" check (taskLog.diffTask)
+silently skipped title/date-only edits.

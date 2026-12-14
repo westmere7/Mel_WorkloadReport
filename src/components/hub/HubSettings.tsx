@@ -37,7 +37,67 @@ export function HubSettings({
   /** Opens a task's details — or, with 'assets', straight on its Assets panel (to edit its videos). */
   onOpenTask: (taskId: string, on?: 'details' | 'assets') => void
 }) {
-  const { settings, saveSettings } = useStore()
+  const { settings, saveSettings, tasks, updateTask } = useStore()
+  // ── Edit a video's details right in the list ──
+  // VideoView's own videos live in settings.hubVideos; a task's videos on its asset lines (the
+  // final-artwork link is the LINE's, shared by every video on it). Saved straight away.
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const titleSource = settings.videoHub?.titleSource ?? 'youtube'
+  const catIds = (names: string[]) => (settings.videoCategories ?? []).filter((c) => names.includes(c.name)).map((c) => c.id)
+  const saveVideo = async (v: HubVideo, patch: { title?: string; categories?: string[]; sizes?: string[]; lengths?: string[]; faUrl?: string; addedAt?: string }) => {
+    setSaveError(null)
+    try {
+      if (v.standaloneId) {
+        const list = settings.hubVideos ?? []
+        await saveSettings({
+          ...settings,
+          hubVideos: list.map((h) =>
+            h.id !== v.standaloneId
+              ? h
+              : {
+                  ...h,
+                  ...(patch.title !== undefined ? { title: patch.title } : {}),
+                  ...(patch.categories ? { categories: patch.categories } : {}),
+                  ...(patch.sizes ? { sizes: patch.sizes } : {}),
+                  ...(patch.lengths ? { lengths: patch.lengths } : {}),
+                  ...(patch.faUrl !== undefined ? { faUrl: patch.faUrl } : {}),
+                  ...(patch.addedAt ? { addedAt: patch.addedAt } : {}),
+                },
+          ),
+        })
+        return
+      }
+      const t = tasks.find((x) => x.id === v.taskId)
+      if (!t) throw new Error('Its task wasn’t found — reload and try again.')
+      const lines = (t.links?.lines ?? []).map((l) => {
+        if (l.id !== v.lineId) return l
+        // The title is the asset line's name when VideoView shows asset names (a one-video line).
+        const titleOnLine = patch.title !== undefined && titleSource === 'asset' && l.videos.length === 1
+        return {
+          ...l,
+          ...(patch.faUrl !== undefined ? { faUrl: patch.faUrl } : {}),
+          ...(titleOnLine ? { name: patch.title! } : {}),
+          videos: l.videos.map((x) =>
+            x.id !== v.entryId
+              ? x
+              : {
+                  ...x,
+                  ...(patch.title !== undefined && !titleOnLine ? { title: patch.title } : {}),
+                  ...(patch.categories ? { categories: patch.categories } : {}),
+                  ...(patch.sizes ? { sizes: patch.sizes } : {}),
+                  ...(patch.lengths ? { lengths: patch.lengths } : {}),
+                  ...(patch.addedAt ? { addedAt: patch.addedAt } : {}),
+                },
+          ),
+        }
+      })
+      // Built from the task's CURRENT stored values, so nothing else on it changes.
+      const { id, createdAt: _c, updatedAt: _u, createdBy: _b, ...input } = t
+      await updateTask(id, { ...input, links: { ...t.links, lines } })
+    } catch (e) {
+      setSaveError(toMessage(e))
+    }
+  }
   const [editing, setEditing] = useState<StandaloneVideo | null>(null)
   const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState<HubVideo | null>(null)
@@ -251,6 +311,7 @@ export function HubSettings({
           </label>
         </div>
 
+        {saveError && <p className="border-b border-line bg-rmit-red/10 px-5 py-2.5 text-sm text-rmit-red sm:px-8">Couldn’t save that change — {saveError}</p>}
         {/* Phones: one card per video (the table needs ~860px). */}
         <ul className="divide-y divide-line md:hidden">
           {rows.map((v) => {
@@ -313,12 +374,12 @@ export function HubSettings({
           <table className="w-full min-w-[1220px] text-left text-sm">
             <thead>
               <tr className="whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.12em] text-faint">
-                <th className="w-16 py-3.5 pl-6 pr-2 font-bold sm:pl-8" title={`Which videos Home's cover can show — at least ${MIN_COVER_VIDEOS}`}>
-                  Cover
-                </th>
-                <th className="py-3.5 pl-2 pr-4 font-bold">Video</th>
+                <th className="py-3.5 pl-6 pr-4 font-bold sm:pl-8">Video</th>
                 <th className="px-4 py-3.5 font-bold">Categories</th>
                 <th className="px-4 py-3.5 font-bold" title="Other sizes and lengths in the FA folder (not uploaded)">Specs</th>
+                <th className="w-20 px-4 py-3.5 font-bold" title={`Which videos Home's cover can show — landscape only, at least ${MIN_COVER_VIDEOS}`}>
+                  Cover
+                </th>
                 <th className="px-4 py-3.5 font-bold">Source</th>
                 <th className="px-4 py-3.5 font-bold">Final artwork</th>
                 <th className="px-4 py-3.5 font-bold">Uploaded</th>
@@ -335,36 +396,37 @@ export function HubSettings({
                 const own = v.standaloneId ? hubVideos.find((h) => h.id === v.standaloneId) : undefined
                 return (
                   <tr key={v.key} className="align-middle transition hover:bg-subtle/60">
-                    <td className="py-4 pl-6 pr-2 sm:pl-8">{coverBox(v)}</td>
-                    <td className="py-4 pl-2 pr-4">
-                      <button type="button" onClick={() => onOpenVideo(v)} title={`Watch ${v.title}`} className="group flex min-w-0 items-center gap-3 text-left">
-                        <span className="relative h-12 w-[86px] shrink-0 overflow-hidden rounded-lg">
+                    <td className="py-4 pl-6 pr-4 sm:pl-8">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <button type="button" onClick={() => onOpenVideo(v)} title={`Watch ${v.title}`} className="relative h-12 w-[86px] shrink-0 overflow-hidden rounded-lg">
                           <Poster videoId={v.videoId} ratio={v.ratio} />
-                        </span>
-                        <span className="line-clamp-2 max-w-[30rem] font-semibold transition group-hover:text-rmit-red">{v.title}</span>
-                      </button>
+                        </button>
+                        <InlineText
+                          value={v.title}
+                          label={`Title of ${v.title}`}
+                          className="max-w-[30rem] font-semibold"
+                          validate={(t) => (t.trim() ? null : 'A title is needed')}
+                          onSave={(t) => saveVideo(v, { title: t.trim() })}
+                        />
+                      </div>
                     </td>
                     <td className="px-4 py-4">
-                      <div className="flex max-w-[18rem] flex-wrap gap-1.5">
-                        {v.categories.map((c) => (
-                          <span key={c} className="inline-flex items-center gap-1 rounded-full bg-subtle py-0.5 pl-1.5 pr-2 text-xs font-medium text-muted">
-                            <MIcon name={iconFor(c)} size={14} />
-                            {c}
-                          </span>
-                        ))}
+                      <div className="max-w-[18rem]">
+                        <VideoCategoryPicker
+                          value={catIds(v.categories)}
+                          onChange={(ids) => ids.length > 0 && void saveVideo(v, { categories: ids })}
+                          label={`Categories of ${v.title}`}
+                        />
                       </div>
                     </td>
                     {/* Specs: the other sizes / lengths in the FA folder. */}
                     <td className="px-4 py-4 text-xs text-muted">
-                      {v.sizes.length || v.lengths.length ? (
-                        <div className="max-w-[12rem] space-y-0.5">
-                          {v.sizes.length > 0 && <p className="text-ink">{v.sizes.join(' · ')}</p>}
-                          {v.lengths.length > 0 && <p>{v.lengths.join(' · ')}</p>}
-                        </div>
-                      ) : (
-                        <span className="text-faint">—</span>
-                      )}
+                      <div className="max-w-[12rem]">
+                        <VideoSpecsPicker value={{ sizes: v.sizes, lengths: v.lengths }} onChange={(sp) => void saveVideo(v, { sizes: sp.sizes, lengths: sp.lengths })} label={`Other versions of ${v.title}`} />
+                      </div>
                     </td>
+                    {/* Cover: after the specs (at the far left it read like "select rows"). */}
+                    <td className="px-4 py-4">{coverBox(v)}</td>
                     <td className="px-4 py-4">
                       {v.taskId ? (
                         <button
@@ -380,16 +442,35 @@ export function HubSettings({
                       )}
                     </td>
                     <td className="px-4 py-4">
-                      {v.faUrl ? (
-                        <a href={v.faUrl} target="_blank" rel="noopener noreferrer" title={v.faUrl} className="inline-flex items-center gap-1.5 text-muted transition hover:text-ink">
-                          {linkHost(v.faUrl)}
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </a>
-                      ) : (
-                        <span className="text-faint">—</span>
-                      )}
+                      <span className="inline-flex items-center gap-1.5">
+                        <InlineText
+                          value={v.faUrl}
+                          display={v.faUrl ? linkHost(v.faUrl) : ''}
+                          placeholder="Add a link"
+                          label={`Final artwork link of ${v.title}`}
+                          hint={v.taskId ? 'The asset line’s link — shared by every video on that line' : undefined}
+                          className="text-muted"
+                          inputClassName="w-64"
+                          validate={(t) => {
+                            if (!t.trim()) return null
+                            const c = checkAssetUrl(t)
+                            return c.ok ? null : c.reason
+                          }}
+                          onSave={(t) => {
+                            const c = t.trim() ? checkAssetUrl(t) : null
+                            return saveVideo(v, { faUrl: c?.ok ? c.url : '' })
+                          }}
+                        />
+                        {v.faUrl && (
+                          <a href={v.faUrl} target="_blank" rel="noopener noreferrer" title={`Open ${v.faUrl}`} aria-label="Open the final artwork link" className="text-faint transition hover:text-ink">
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        )}
+                      </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-4 text-muted">{formatDate(v.date)}</td>
+                    <td className="whitespace-nowrap px-4 py-4 text-muted">
+                      <InlineDate value={v.date ?? ''} label={`Upload date of ${v.title}`} onSave={(d) => saveVideo(v, { addedAt: d })} />
+                    </td>
                     <td className={cx('py-4 pl-4 text-right', showShape ? 'pr-2' : 'pr-6 sm:pr-8')}>
                       {/* Edit (a task video opens its task's Assets) and remove (a task video asks: link or whole line). */}
                       <span className="inline-flex items-center gap-0.5">
@@ -699,5 +780,123 @@ function RowActions({ v, own, onEdit, onRemove }: { v: HubVideo; own?: Standalon
         <Trash2 className="h-4 w-4" />
       </button>
     </>
+  )
+}
+
+/**
+ * Text you click to edit in place: Enter or clicking away saves (if it changed and is valid),
+ * Esc cancels. `display` is what's shown when not editing (defaults to the value).
+ */
+function InlineText({
+  value,
+  display,
+  placeholder = '—',
+  label,
+  hint,
+  className,
+  inputClassName,
+  validate,
+  onSave,
+}: {
+  value: string
+  display?: string
+  placeholder?: string
+  label: string
+  hint?: string
+  className?: string
+  inputClassName?: string
+  validate?: (v: string) => string | null
+  onSave: (v: string) => Promise<void> | void
+}) {
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(value)
+  const [busy, setBusy] = useState(false)
+  const problem = editing && validate ? validate(draft) : null
+  const commit = async () => {
+    if (problem) return
+    if (draft.trim() === value.trim()) return setEditing(false)
+    setBusy(true)
+    try {
+      await onSave(draft)
+      setEditing(false)
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (editing)
+    return (
+      <span className="inline-flex min-w-0 flex-col">
+        <input
+          autoFocus
+          value={draft}
+          disabled={busy}
+          aria-label={label}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => void commit()}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') void commit()
+            if (e.key === 'Escape') {
+              setDraft(value)
+              setEditing(false)
+            }
+          }}
+          className={cx('input h-9 min-w-[12rem] py-1 text-sm', problem && 'border-rmit-red', inputClassName)}
+        />
+        {problem && <span className="mt-1 text-[11px] text-rmit-red">{problem}</span>}
+        {!problem && hint && <span className="mt-1 text-[11px] text-faint">{hint}</span>}
+      </span>
+    )
+  const shown = display ?? value
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        setDraft(value)
+        setEditing(true)
+      }}
+      title={`Click to edit${hint ? ` — ${hint}` : ''}`}
+      aria-label={`Edit: ${label}`}
+      className={cx(
+        'line-clamp-2 rounded-md px-1 -mx-1 text-left decoration-dashed decoration-faint underline-offset-4 transition hover:bg-subtle hover:underline',
+        !shown && 'text-faint',
+        className,
+      )}
+    >
+      {shown || placeholder}
+    </button>
+  )
+}
+
+/** A date you click to change (saved as soon as it's picked). */
+function InlineDate({ value, label, onSave }: { value: string; label: string; onSave: (d: string) => Promise<void> | void }) {
+  const [editing, setEditing] = useState(false)
+  if (editing)
+    return (
+      <input
+        type="date"
+        autoFocus
+        defaultValue={value.slice(0, 10)}
+        aria-label={label}
+        onBlur={() => setEditing(false)}
+        onChange={(e) => {
+          if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value) && e.target.value !== value.slice(0, 10)) {
+            void onSave(e.target.value)
+            setEditing(false)
+          }
+        }}
+        onKeyDown={(e) => e.key === 'Escape' && setEditing(false)}
+        className="input h-9 py-1 text-sm"
+      />
+    )
+  return (
+    <button
+      type="button"
+      onClick={() => setEditing(true)}
+      title="Click to change the upload date"
+      aria-label={`Edit: ${label}`}
+      className="-mx-1 rounded-md px-1 decoration-dashed decoration-faint underline-offset-4 transition hover:bg-subtle hover:underline"
+    >
+      {value ? formatDate(value) : '—'}
+    </button>
   )
 }

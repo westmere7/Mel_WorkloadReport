@@ -26,6 +26,20 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.32.8',
+    date: '2026-12-14',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'VideoView settings → All videos: click a video’s title, categories, specs, final-artwork link or upload date to change it right in the list — it saves straight away (on its task for task videos). The Cover column now sits after Specs.',
+      },
+      {
+        kind: 'fixed',
+        text: 'Changing only a video’s title or upload date now counts as a change to its task (it was skipped before).',
+      },
+    ],
+  },
+  {
     version: '0.32.7',
     date: '2026-12-11',
     notes: [
