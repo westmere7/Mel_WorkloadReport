@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ExternalLink, Loader2, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import { Check, ExternalLink, Loader2, Pencil, Play, Plus, Search, Trash2, X } from 'lucide-react'
 import { useStore } from '../../data/store'
 import { useAuth } from '../../lib/auth'
 import { checkAssetUrl, linkHost, parseVideoUrl, verifyVideo } from '../../lib/links'
@@ -13,9 +13,10 @@ import { VideoViewPrefs } from '../VideoViewPrefs'
 import { VideoSpecsPicker, specsText, type Specs } from '../VideoSpecs'
 import { RemoveVideoDialog } from './RemoveVideoDialog'
 import { ClearButton } from '../ui/ClearButton'
-import { MIN_COVER_VIDEOS, coverEligible, isCoverVideo, type HubVideo } from '../../lib/hubVideos'
+import { MIN_COVER_VIDEOS, coverEligible, isCoverVideo, ownSize, ratioLabel, type HubVideo } from '../../lib/hubVideos'
+import { SizeList } from './VideoDetail'
 import { DEFAULT_SETTINGS } from '../../constants'
-import type { StandaloneVideo, VideoShape } from '../../types'
+import type { AssetLine, ShowcaseVideo, StandaloneVideo, Task, VideoShape } from '../../types'
 
 const today = () => {
   const d = new Date()
@@ -38,6 +39,72 @@ export function HubSettings({
   onOpenTask: (taskId: string, on?: 'details' | 'assets') => void
 }) {
   const { settings, saveSettings, tasks, updateTask } = useStore()
+  // ── Move a video to another task (or off tasks, into VideoView's own) ──
+  const { user: me } = useAuth()
+  const moveVideo = async (v: HubVideo, target: string | null) => {
+    if ((target === null && v.standaloneId) || (target !== null && target === v.taskId)) return
+    const today = new Date().toISOString().slice(0, 10)
+    // The video as it's stored now.
+    const src = v.taskId ? tasks.find((t) => t.id === v.taskId) : undefined
+    const line = src?.links?.lines.find((l) => l.id === v.lineId)
+    const own = v.standaloneId ? (settings.hubVideos ?? []).find((h) => h.id === v.standaloneId) : undefined
+    const entry: ShowcaseVideo | undefined = line
+      ? line.videos.find((x) => x.id === v.entryId)
+      : own && {
+          id: crypto.randomUUID(),
+          url: own.url,
+          provider: 'youtube',
+          videoId: own.videoId,
+          ...(own.title ? { title: own.title } : {}),
+          categories: own.categories,
+          addedAt: own.addedAt,
+          ...(own.description ? { description: own.description } : {}),
+          ...(own.sizes?.length ? { sizes: own.sizes } : {}),
+          ...(own.lengths?.length ? { lengths: own.lengths } : {}),
+          ...(own.shape ? { shape: own.shape } : {}),
+          ...(own.ratio ? { ratio: own.ratio } : {}),
+        }
+    if (!entry) throw new Error('That video wasn’t found — reload and try again.')
+    // Alone on its line (no other videos, images or PDFs)? Then the whole line moves (its name and FA link too).
+    const alone = !!line && line.videos.length === 1 && !line.imageIds.length && !line.publications?.length
+    const faUrl = line?.faUrl ?? own?.faUrl ?? ''
+    const taskInput = (t: Task) => {
+      const { id: _i, createdAt: _c, updatedAt: _u, createdBy: _b, ...input } = t
+      return input
+    }
+    // 1 · Add it where it's going.
+    if (target) {
+      const t = tasks.find((x) => x.id === target)
+      if (!t) throw new Error('That task wasn’t found — reload and try again.')
+      const moved: AssetLine = alone && line ? { ...line, id: crypto.randomUUID() } : { id: crypto.randomUUID(), name: v.title, faUrl, imageIds: [], videos: [entry] }
+      await updateTask(t.id, { ...taskInput(t), links: { ...t.links, lines: [...(t.links?.lines ?? []), moved] } })
+    } else {
+      const sv: StandaloneVideo = {
+        id: crypto.randomUUID(),
+        url: entry.url || `https://www.youtube.com/watch?v=${entry.videoId}`,
+        videoId: entry.videoId,
+        title: v.title,
+        categories: entry.categories ?? [],
+        addedAt: (entry.addedAt ?? v.date ?? today).slice(0, 10),
+        faUrl,
+        ...(entry.description ? { description: entry.description } : {}),
+        ...(entry.sizes?.length ? { sizes: entry.sizes } : {}),
+        ...(entry.lengths?.length ? { lengths: entry.lengths } : {}),
+        ...(entry.shape ? { shape: entry.shape } : {}),
+        ...(entry.ratio ? { ratio: entry.ratio } : {}),
+        ...(me ? { addedBy: me } : {}),
+      }
+      await saveSettings({ ...settings, hubVideos: [sv, ...(settings.hubVideos ?? [])] })
+    }
+    // 2 · Take it off where it was.
+    if (src && line) {
+      const lines = alone ? src.links!.lines.filter((l) => l.id !== line.id) : src.links!.lines.map((l) => (l.id === line.id ? { ...l, videos: l.videos.filter((x) => x.id !== entry.id) } : l))
+      await updateTask(src.id, { ...taskInput(src), links: { ...src.links, lines } })
+    } else if (own) {
+      await saveSettings({ ...settings, hubVideos: (settings.hubVideos ?? []).filter((h) => h.id !== own.id) })
+    }
+  }
+
   // ── Edit a video's details right in the list ──
   // VideoView's own videos live in settings.hubVideos; a task's videos on its asset lines (the
   // final-artwork link is the LINE's, shared by every video on it). Saved straight away.
@@ -101,6 +168,7 @@ export function HubSettings({
   const [editing, setEditing] = useState<StandaloneVideo | null>(null)
   const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState<HubVideo | null>(null)
+  const [moving, setMoving] = useState<HubVideo | null>(null)
   const [q, setQ] = useState('')
   // A dev-side column: each video's shape (vertical / landscape, from YouTube). Off by default; remembered.
   const [showShape, setShowShape] = useState(() => {
@@ -338,7 +406,12 @@ export function HubSettings({
                       <span>Added here{own?.addedBy ? ` · ${own.addedBy}` : ''}</span>
                     )}
                   </p>
-                  {specsText(v) && <p className="mt-1 text-[11px] text-muted">Also: {specsText(v)}</p>}
+                  {(ownSize(v) || specsText(v)) && (
+                    <p className="mt-1 text-[11px] text-muted">
+                      <SizeList own={ownSize(v)} others={v.sizes} />
+                      {v.lengths.length > 0 && <> · {v.lengths.join(', ')}</>}
+                    </p>
+                  )}
                   <div className="mt-2 flex flex-wrap items-center gap-1">
                     <span className="mr-1 inline-flex items-center gap-1.5 text-[11px] font-medium text-muted">
                       {coverBox(v, true)} Cover
@@ -422,25 +495,45 @@ export function HubSettings({
                     </td>
                     {/* Specs: the other sizes / lengths in the FA folder. */}
                     <td className="px-4 py-4 text-xs text-muted">
-                      <div className="max-w-[12rem]">
-                        <VideoSpecsPicker value={{ sizes: v.sizes, lengths: v.lengths }} onChange={(sp) => void saveVideo(v, { sizes: sp.sizes, lengths: sp.lengths })} label={`Other versions of ${v.title}`} emptyText="—" />
+                      {/* This video's own size (▶) first; the picker edits the other versions in the FA folder. */}
+                      <div className="flex max-w-[14rem] flex-wrap items-center gap-1.5">
+                        {ownSize(v) && (
+                          <span className="inline-flex h-8 items-center gap-1 font-medium text-ink" title="This video’s own size">
+                            <Play className="h-2.5 w-2.5 fill-current" aria-label="This video" />
+                            {ownSize(v)}
+                          </span>
+                        )}
+                        <VideoSpecsPicker
+                          // The picker lists the OTHER versions only (its own size is shown before it).
+                          value={{ sizes: v.sizes.filter((x) => x !== ownSize(v)), lengths: v.lengths }}
+                          onChange={(sp) => void saveVideo(v, { sizes: sp.sizes, lengths: sp.lengths })}
+                          label={`Other versions of ${v.title}`}
+                          emptyText={ownSize(v) ? '+ Other versions' : '—'}
+                        />
                       </div>
                     </td>
                     {/* Cover: after the specs (at the far left it read like "select rows"). */}
                     <td className="px-4 py-4">{coverBox(v)}</td>
                     <td className="px-4 py-4">
-                      {v.taskId ? (
+                      <span className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => onOpenTask(v.taskId!)}
-                          title="View the task's details"
-                          className="line-clamp-2 max-w-[20rem] text-left underline decoration-line underline-offset-4 transition hover:decoration-ink"
+                          onClick={() => setMoving(v)}
+                          title="Click to move this video to another task"
+                          aria-label={`Move: ${v.title}`}
+                          className={cx(
+                            '-mx-1 line-clamp-2 max-w-[20rem] rounded-md px-1 text-left decoration-dashed decoration-faint underline-offset-4 transition hover:bg-subtle hover:underline',
+                            !v.taskId && 'text-muted',
+                          )}
                         >
-                          {v.taskName}
+                          {v.taskId ? v.taskName : `Added here${own?.addedBy ? ` · ${own.addedBy}` : ''}`}
                         </button>
-                      ) : (
-                        <span className="text-muted">Added here{own?.addedBy ? ` · ${own.addedBy}` : ''}</span>
-                      )}
+                        {v.taskId && (
+                          <button type="button" onClick={() => onOpenTask(v.taskId!)} title="View the task’s details" aria-label="View the task’s details" className="text-faint transition hover:text-ink">
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </span>
                     </td>
                     <td className="px-4 py-4">
                       <span className="inline-flex items-center gap-1.5">
@@ -517,6 +610,10 @@ export function HubSettings({
       </Modal>
 
       <RemoveVideoDialog video={removing} onClose={() => setRemoving(null)} />
+
+      <Modal open={!!moving} onClose={() => setMoving(null)} title="Move video" widthClass="max-w-xl">
+        {moving && <MovePanel video={moving} onMove={(target) => moveVideo(moving, target)} onDone={() => setMoving(null)} />}
+      </Modal>
     </div>
   )
 }
@@ -531,15 +628,6 @@ function ShapeIcon({ shape }: { shape: VideoShape }) {
   )
 }
 
-/** "16:9", "6:5", "9:16"… for common proportions; otherwise "1.37:1". */
-const COMMON_RATIOS: [number, string][] = [
-  [16 / 9, '16:9'], [9 / 16, '9:16'], [4 / 3, '4:3'], [3 / 4, '3:4'], [1, '1:1'], [4 / 5, '4:5'], [5 / 4, '5:4'],
-  [6 / 5, '6:5'], [5 / 6, '5:6'], [3 / 2, '3:2'], [2 / 3, '2:3'], [2, '2:1'], [21 / 9, '21:9'],
-]
-function ratioLabel(r: number) {
-  const hit = COMMON_RATIOS.find(([v]) => Math.abs(r - v) / v < 0.015)
-  return hit ? hit[1] : `${r.toFixed(2)}:1`
-}
 
 /** Add (no `initial`) or edit a hub video: YouTube link (checked), title, categories, FA link, date, description. */
 export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?: StandaloneVideo; onDone?: () => void }) {
@@ -899,5 +987,74 @@ function InlineDate({ value, label, onSave }: { value: string; label: string; on
     >
       {value ? formatDate(value) : '—'}
     </button>
+  )
+}
+
+/**
+ * Move a video: pick the task it should be on (searchable), or "Not on a task" (VideoView's own).
+ * It keeps its categories, specs, date and shape.
+ */
+function MovePanel({ video, onMove, onDone }: { video: HubVideo; onMove: (target: string | null) => Promise<void>; onDone: () => void }) {
+  const { tasks } = useStore()
+  const [q, setQ] = useState('')
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const list = useMemo(() => {
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+    return tasks
+      .filter((t) => !t.draft)
+      .filter((t) => {
+        const hay = `${t.code ?? ''} ${t.name} ${t.campaign} ${t.squad}`.toLowerCase()
+        return words.every((w) => hay.includes(w))
+      })
+      .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
+      .slice(0, 60)
+  }, [tasks, q])
+  const go = async (target: string | null) => {
+    setBusy(target ?? 'none')
+    setError(null)
+    try {
+      await onMove(target)
+      onDone()
+    } catch (e) {
+      setError(toMessage(e))
+      setBusy(null)
+    }
+  }
+  const row = 'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition hover:bg-subtle disabled:cursor-default disabled:hover:bg-transparent'
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted">
+        Where should <span className="font-semibold text-ink">{video.title}</span> live? It keeps its categories, specs and date.
+      </p>
+      <label className="flex h-10 items-center gap-2 rounded-xl bg-subtle px-3">
+        <Search className="h-4 w-4 shrink-0 text-faint" />
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tasks by code, name, campaign…" aria-label="Search tasks" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-faint" />
+      </label>
+      {error && <p className="text-sm text-rmit-red">Couldn’t move it — {error}</p>}
+      <div className="max-h-[50vh] overflow-y-auto pr-1">
+        <button type="button" disabled={!video.taskId || !!busy} onClick={() => void go(null)} className={row}>
+          <span className="flex-1">
+            <span className="block font-semibold">Not on a task</span>
+            <span className="block text-xs text-muted">VideoView’s own video</span>
+          </span>
+          {!video.taskId ? <span className="text-xs font-semibold text-faint">Current</span> : busy === 'none' && <Loader2 className="h-4 w-4 animate-spin text-muted" />}
+        </button>
+        <div className="my-1.5 border-t border-line" />
+        {list.map((t) => (
+          <button key={t.id} type="button" disabled={t.id === video.taskId || !!busy} onClick={() => void go(t.id)} className={row}>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-semibold">
+                {t.code && <span className="mr-1.5 font-normal text-faint">[{t.code}]</span>}
+                {t.name}
+              </span>
+              <span className="block truncate text-xs text-muted">{[t.campaign, t.squad].filter(Boolean).join(' · ')}</span>
+            </span>
+            {t.id === video.taskId ? <span className="text-xs font-semibold text-faint">Current</span> : busy === t.id && <Loader2 className="h-4 w-4 animate-spin text-muted" />}
+          </button>
+        ))}
+        {list.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted">No tasks match.</p>}
+      </div>
+    </div>
   )
 }

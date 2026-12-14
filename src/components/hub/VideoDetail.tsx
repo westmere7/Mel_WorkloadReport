@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, Copy, ExternalLink, FolderOpen, Link2, Pencil, Trash2, X } from 'lucide-react'
+import { Check, Copy, ExternalLink, FolderOpen, Link2, Pencil, Play, Trash2, X } from 'lucide-react'
 import { isModalOpen } from '../ui/Modal'
 import { HubTaskModal } from './HubTaskModal'
 import { useStore } from '../../data/store'
@@ -8,7 +8,7 @@ import { MIcon } from '../ui/MIcon'
 import { HubLockup, previewBrandVariant } from './HubBrand'
 import { ytPoster } from '../../lib/youtube'
 import { Poster } from './Poster'
-import { sameFolder, type HubVideo } from '../../lib/hubVideos'
+import { ownSize, sameFolder, type HubVideo } from '../../lib/hubVideos'
 import { labelFromUrl, linkHost } from '../../lib/links'
 import { cx, formatDate } from '../../lib/format'
 
@@ -141,8 +141,12 @@ export function VideoDetail({
             {video.campaign && <Fact label="Campaign">{video.campaign}</Fact>}
             {video.squad && <Fact label="Squad">{video.squad}</Fact>}
             {video.people.length > 0 && <Fact label="Made by">{video.people.join(', ')}</Fact>}
-            {/* Other versions in the FA folder (not uploaded here). */}
-            {video.sizes.length > 0 && <Fact label="Other sizes">{video.sizes.join(' · ')}</Fact>}
+            {/* Sizes: this video's own (▶), then the other versions in the FA folder (not uploaded here). */}
+            {(ownSize(video) || video.sizes.length > 0) && (
+              <Fact label="Sizes">
+                <SizeList own={ownSize(video)} others={video.sizes} />
+              </Fact>
+            )}
             {video.lengths.length > 0 && <Fact label="Other lengths">{video.lengths.join(' · ')}</Fact>}
             <Fact label="YouTube">
               <a
@@ -282,6 +286,27 @@ function CopyLinkButton({ url }: { url: string }) {
     >
       {copied ? <Check className="h-4 w-4" strokeWidth={2.75} /> : <Copy className="h-4 w-4" />}
     </button>
+  )
+}
+
+/** "▶ 9:16 · 16:9 · 1:1": the video's own size (marked as the one playing) first, then the others. */
+export function SizeList({ own, others }: { own: string | null; others: string[] }) {
+  const rest = others.filter((s) => s !== own)
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-1.5">
+      {own && (
+        <span className="inline-flex items-center gap-1 font-medium" title="This video’s own size">
+          <Play className="h-2.5 w-2.5 fill-current" aria-label="This video" />
+          {own}
+        </span>
+      )}
+      {rest.map((s, i) => (
+        <span key={s} className="text-muted">
+          {own || i > 0 ? '· ' : ''}
+          {s}
+        </span>
+      ))}
+    </span>
   )
 }
 

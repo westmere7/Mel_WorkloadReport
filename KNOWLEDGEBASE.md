@@ -1894,3 +1894,12 @@ silently skipped title/date-only edits.
 **v0.32.9.** All videos list: the name is no longer renamed in place — it opens the edit panel (own video
 → `VideoForm`; task video → `HubTaskModal` on Assets), like the row's pencil. `VideoSpecsPicker`
 gained `emptyText` (the list passes "—").
+
+**v0.33.0 — move videos; own size in specs.** `hubVideos.ratioLabel / ownSize / allSizes` (own size
+first, then `sizes` minus it). Used by the size filter + facets (label "Sizes"), `VideoDetail` (`SizeList`,
+▶ marks the playing size), the All videos Specs cell (▶ own size, then `VideoSpecsPicker` over the OTHER
+sizes — saving drops a stored duplicate of the own size) and the phone list line.
+Source column → "Move video" (`MovePanel`, searchable tasks + "Not on a task"); `moveVideo` ADDS to the
+target first (task: new asset line — or the whole line when the video was alone on it, keeping name +
+FA link; VideoView: a `StandaloneVideo` with categories/specs/date/shape/ratio/FA link), THEN removes it
+from where it was (a failure leaves a duplicate, never a loss). The ↗ beside the task still opens it.

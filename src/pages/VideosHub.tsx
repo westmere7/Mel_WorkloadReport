@@ -29,7 +29,7 @@ import {
 } from 'lucide-react'
 import { YtPlayer } from '../components/hub/YtPlayer'
 import { VideoDetail } from '../components/hub/VideoDetail'
-import { UNCATEGORISED, byDate, coverPool, useHubVideos, type HubVideo } from '../lib/hubVideos'
+import { UNCATEGORISED, allSizes, byDate, coverPool, useHubVideos, type HubVideo } from '../lib/hubVideos'
 import { useStore } from '../data/store'
 import type { VideoHubPrefs } from '../types'
 import { MIcon } from '../components/ui/MIcon'
@@ -343,7 +343,7 @@ export function VideosHubPage() {
           (!adv.campaigns.length || adv.campaigns.includes(v.campaign)) &&
           (!adv.squads.length || adv.squads.includes(v.squad)) &&
           (!adv.people.length || v.people.some((pp) => adv.people.includes(pp))) &&
-          (!adv.sizes.length || v.sizes.some((x) => adv.sizes.includes(x))) &&
+          (!adv.sizes.length || allSizes(v).some((x) => adv.sizes.includes(x))) &&
           (!adv.lengths.length || v.lengths.some((x) => adv.lengths.includes(x))) &&
           (!adv.from || (!!v.date && v.date >= adv.from)) &&
           (!adv.to || (!!v.date && v.date <= adv.to)) &&
@@ -370,7 +370,7 @@ export function VideosHubPage() {
       campaigns: tally((v) => [v.campaign]),
       squads: tally((v) => [v.squad]),
       people: tally((v) => v.people),
-      sizes: inPresetOrder(tally((v) => v.sizes), presets.sizes),
+      sizes: inPresetOrder(tally((v) => allSizes(v)), presets.sizes),
       lengths: inPresetOrder(tally((v) => v.lengths), presets.lengths),
     }
   }, [videos, settings.videoHub?.specs])
@@ -1395,7 +1395,7 @@ function AdvancedSearch({
         </Group>
         {facets.campaigns.length > 0 && <Group label="Campaign">{list('campaigns', facets.campaigns)}</Group>}
         {/* Specs: the other versions in the FA folder (only those some video lists). */}
-        {facets.sizes.length > 0 && <Group label="Other sizes">{list('sizes', facets.sizes)}</Group>}
+        {facets.sizes.length > 0 && <Group label="Sizes">{list('sizes', facets.sizes)}</Group>}
         {facets.lengths.length > 0 && <Group label="Other lengths">{list('lengths', facets.lengths)}</Group>}
         <Group label="Uploaded">
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted">

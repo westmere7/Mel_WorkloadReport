@@ -26,6 +26,20 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.33.0',
+    date: '2026-12-14',
+    notes: [
+      {
+        kind: 'new',
+        text: 'VideoView settings → All videos: click a video’s Source to move it to another task (search by code, name or campaign) or off tasks into VideoView’s own videos. It keeps its categories, specs, date and shape.',
+      },
+      {
+        kind: 'improved',
+        text: 'Video sizes now include the video itself: its own size comes first with a small ▶, then the other versions in the FA folder — in the list, the full view and the size filters (a vertical video now matches “9:16”).',
+      },
+    ],
+  },
+  {
     version: '0.32.9',
     date: '2026-12-14',
     notes: [

@@ -51,6 +51,25 @@ export interface HubVideo {
   entryId?: string
 }
 
+/** "16:9", "6:5", "9:16"… for common proportions; otherwise "1.37:1". */
+const COMMON_RATIOS: [number, string][] = [
+  [16 / 9, '16:9'], [9 / 16, '9:16'], [4 / 3, '4:3'], [3 / 4, '3:4'], [1, '1:1'], [4 / 5, '4:5'], [5 / 4, '5:4'],
+  [6 / 5, '6:5'], [5 / 6, '5:6'], [3 / 2, '3:2'], [2 / 3, '2:3'], [2, '2:1'], [21 / 9, '21:9'],
+]
+export function ratioLabel(r: number) {
+  const hit = COMMON_RATIOS.find(([v]) => Math.abs(r - v) / v < 0.015)
+  return hit ? hit[1] : `${r.toFixed(2)}:1`
+}
+
+/** The size of the video ITSELF ("16:9", "9:16"…), from its exact proportions — null while unknown. */
+export const ownSize = (v: Pick<HubVideo, 'ratio'>): string | null => (v.ratio ? ratioLabel(v.ratio) : null)
+
+/** Every size this video comes in: its own first, then the other versions in the FA folder. */
+export const allSizes = (v: Pick<HubVideo, 'ratio' | 'sizes'>): string[] => {
+  const own = ownSize(v)
+  return own ? [own, ...v.sizes.filter((s) => s !== own)] : v.sizes
+}
+
 /** The cover always has at least this many to pick from (fewer videos → all of them). */
 export const MIN_COVER_VIDEOS = 3
 
