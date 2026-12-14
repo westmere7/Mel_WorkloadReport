@@ -495,20 +495,23 @@ export function HubSettings({
                     </td>
                     {/* Specs: the other sizes / lengths in the FA folder. */}
                     <td className="px-4 py-4 text-xs text-muted">
-                      {/* This video's own size (▶) first; the picker edits the other versions in the FA folder. */}
-                      <div className="flex max-w-[14rem] flex-wrap items-center gap-1.5">
-                        {ownSize(v) && (
-                          <span className="inline-flex h-8 items-center gap-1 font-medium text-ink" title="This video’s own size">
-                            <Play className="h-2.5 w-2.5 fill-current" aria-label="This video" />
-                            {ownSize(v)}
-                          </span>
-                        )}
+                      {/* One quiet line: ▶ this video's own size, then the other versions in the FA folder — click to edit those. */}
+                      <div className="max-w-[15rem]">
                         <VideoSpecsPicker
+                          bare
+                          prefix={
+                            ownSize(v) && (
+                              <span className="inline-flex items-center gap-1 font-medium text-ink" title="This video’s own size">
+                                <Play className="h-2 w-2 fill-current" aria-label="This video" />
+                                {ownSize(v)}
+                              </span>
+                            )
+                          }
                           // The picker lists the OTHER versions only (its own size is shown before it).
                           value={{ sizes: v.sizes.filter((x) => x !== ownSize(v)), lengths: v.lengths }}
                           onChange={(sp) => void saveVideo(v, { sizes: sp.sizes, lengths: sp.lengths })}
                           label={`Other versions of ${v.title}`}
-                          emptyText={ownSize(v) ? '+ Other versions' : '—'}
+                          emptyText="—"
                         />
                       </div>
                     </td>

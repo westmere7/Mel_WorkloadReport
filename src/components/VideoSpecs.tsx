@@ -31,6 +31,8 @@ export function VideoSpecsPicker({
   block = false,
   label = 'Other versions',
   emptyText = 'Other versions',
+  bare = false,
+  prefix,
 }: {
   value: Specs
   onChange: (v: Specs) => void
@@ -38,6 +40,10 @@ export function VideoSpecsPicker({
   label?: string
   /** What the button says when nothing is picked (a list shows "—"). */
   emptyText?: string
+  /** Plain text instead of a bordered button — one quiet line (for dense lists). */
+  bare?: boolean
+  /** Shown first on the line (e.g. the video's own size). */
+  prefix?: React.ReactNode
 }) {
   const presets = usePresets()
   const [open, setOpen] = useState(false)
@@ -121,14 +127,34 @@ export function VideoSpecsPicker({
         aria-expanded={open}
         aria-label={`${label}: ${text || 'none'}`}
         title={text || 'Other sizes and lengths in the FA folder'}
-        className={cx(
-          'h-8 min-w-0 max-w-full items-center gap-1.5 rounded-lg border bg-card pl-2.5 pr-1.5 text-xs transition',
-          block ? 'flex w-full' : 'inline-flex',
-          open ? 'border-ink/40 text-ink' : 'border-line hover:border-ink/30',
-        )}
+        className={
+          bare
+            ? cx('-mx-1.5 inline-flex min-w-0 max-w-full items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 py-1 text-xs transition hover:bg-subtle', open && 'bg-subtle')
+            : cx(
+                'h-8 min-w-0 max-w-full items-center gap-1.5 rounded-lg border bg-card pl-2.5 pr-1.5 text-xs transition',
+                block ? 'flex w-full' : 'inline-flex',
+                open ? 'border-ink/40 text-ink' : 'border-line hover:border-ink/30',
+              )
+        }
       >
-        <span className={cx('truncate', text ? 'font-medium text-ink' : 'text-muted')}>{text || emptyText}</span>
-        <ChevronDown className={cx('h-3.5 w-3.5 shrink-0 text-faint transition-transform', block && 'ml-auto', open && 'rotate-180')} />
+        {bare ? (
+          <>
+            {prefix}
+            {text ? (
+              <span className="truncate text-muted">
+                {prefix ? '· ' : ''}
+                {text}
+              </span>
+            ) : (
+              !prefix && <span className="text-faint">{emptyText}</span>
+            )}
+          </>
+        ) : (
+          <>
+            <span className={cx('truncate', text ? 'font-medium text-ink' : 'text-muted')}>{text || emptyText}</span>
+            <ChevronDown className={cx('h-3.5 w-3.5 shrink-0 text-faint transition-transform', block && 'ml-auto', open && 'rotate-180')} />
+          </>
+        )}
       </button>
       {open &&
         pos &&

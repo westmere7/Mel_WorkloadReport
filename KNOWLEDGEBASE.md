@@ -1903,3 +1903,6 @@ Source column → "Move video" (`MovePanel`, searchable tasks + "Not on a task")
 target first (task: new asset line — or the whole line when the video was alone on it, keeping name +
 FA link; VideoView: a `StandaloneVideo` with categories/specs/date/shape/ratio/FA link), THEN removes it
 from where it was (a failure leaves a duplicate, never a loss). The ↗ beside the task still opens it.
+
+**v0.33.1.** `VideoSpecsPicker bare prefix={…}`: a borderless one-line trigger (prefix = ▶ own size, then
+"· other versions"; nothing extra when empty). Used by the All videos Specs cell.
