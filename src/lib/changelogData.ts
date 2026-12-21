@@ -26,6 +26,13 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.35.1',
+    date: '2026-12-21',
+    notes: [
+      { kind: 'fixed', text: 'Task List search → Enter → New task now looks the name up on monday.com first and lists the matches (a single exact match still auto-fills).' },
+    ],
+  },
+  {
     version: '0.35.0',
     date: '2026-12-21',
     title: 'Edit any video in one pop-up; cleaner task details',

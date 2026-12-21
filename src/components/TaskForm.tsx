@@ -692,6 +692,7 @@ function CodeNameField({
   mondayBoardIds,
   resolvePeople,
   onPick,
+  searchOnOpen = false,
 }: {
   code: string
   name: string
@@ -709,6 +710,8 @@ function CodeNameField({
   /** Resolve a hit's monday assignees → app people names (for the result row). */
   resolvePeople: (hit: MondayHit) => string[]
   onPick: (hit: MondayHit) => void
+  /** A NEW task opened with a name (Task List search → Enter): look it up on monday.com first. */
+  searchOnOpen?: boolean
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -754,7 +757,8 @@ function CodeNameField({
 
   const query = [name.trim(), code.trim()].filter(Boolean).join(' ')
   const initialQueryRef = useRef<string>(query.toLowerCase().trim())
-  const autoFilledQueryRef = useRef<string | null>(initialQueryRef.current || null)
+  // An existing task opens "already looked up" (no surprise search); a new one opened with a name searches.
+  const autoFilledQueryRef = useRef<string | null>(searchOnOpen ? null : initialQueryRef.current || null)
 
   const doAutoFill = (hit: MondayHit) => {
     autoFilledQueryRef.current = query.toLowerCase().trim()
@@ -777,6 +781,14 @@ function CodeNameField({
       setLoading(false)
     }
   }
+
+  // Opened with a name from a search: show monday.com's matches straight away (pick one to fill the task).
+  useEffect(() => {
+    if (!searchOnOpen || !mondayEnabled || codeError || query.trim().length < 3) return
+    void runSearch()
+    inputRef.current?.focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // 500ms debounced background search whenever query input changes
   useEffect(() => {
@@ -827,6 +839,7 @@ function CodeNameField({
               autoFilledQueryRef.current = cleanQuery
               onPick(singleHit)
               setPerfectMatchHit(null)
+              setOpen(false)
             } else {
               setPerfectMatchHit(singleHit)
             }
@@ -2064,6 +2077,7 @@ export function TaskForm({ initial, submitLabel, onSubmit, onCancel, onDelete, o
           resolvePeopleFromMonday(hit.mondayPeopleIds, settings.peopleMondayIds, settings.people)
         }
         onPick={applyMondayHit}
+        searchOnOpen={!initial && !!initialName?.trim()}
       />
       {/* Duplicate code → jump straight to the task that owns it. */}
       {dupTask && onOpenExisting && (

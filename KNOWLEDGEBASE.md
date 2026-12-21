@@ -1963,3 +1963,8 @@ and an asset name/count grid; Overview | Assets tabs when it has asset lines). `
 ⚠️ Vite dev server once served a stale `?t=` module after a mid-edit save ("ClampedText is not
 defined"); re-saving the files fixed it.
 
+**v0.35.1.** `CodeNameField searchOnOpen` (= new task opened with `initialName`, e.g. Task List search →
+Enter): the opening name is NOT treated as "already looked up" (`autoFilledQueryRef` starts null) and
+`runSearch()` opens the monday matches on mount. Existing tasks still open without a search. A
+background exact single match that auto-fills now also closes the list.
+
