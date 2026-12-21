@@ -1921,8 +1921,13 @@ all tasks' `links` + `hub_videos`):
   video" exists yet — move them from All videos → Source when it does).
 - Skipped: sheet rows without a YouTube link; "Meet 2025 graduate Melody (part 2)" has the same link
   as part 1 (80MOLBuRqiA) — needs the right link.
-- Categories were assigned roughly from the sheet's marks (Domestic / International / Open Day /
-  Graduation / DSC / Brand Ad); the team will refine them. `addedAt` = YouTube publish date.
+- **Types = the sheet's columns I–R** (green = applies; a video can have several): CoVE→`cove`,
+  STEM→`stem`, DSC→`dsc`, CoBL→`cobl`, Grad→`graduation`, Openday→`open-day-roadshows`,
+  Brand→`brand-ad`, INTON→`international`, Domestic→`domestic`, Alumni→`alumni` (added
+  2026-12-21, icon `diversity_3`). Showreels (`showcase`) = the GCMC showreel only. Videos with no
+  marks have no type (VideoView's "Uncategorised" row). `addedAt` = YouTube publish date.
+- The sheet's VideoView column (H) is ticked for every video in the app; column S "Note" says what's
+  missing (no task, no FA, no YouTube link, duplicate link).
 
 **Descriptions.** `ShowcaseVideo.description` / `StandaloneVideo.description` = the video's OWN
 description (a stakeholder's wording) and always wins. Without one, VideoView shows **YouTube's**
