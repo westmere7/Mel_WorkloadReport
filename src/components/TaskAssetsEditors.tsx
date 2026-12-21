@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, ChevronsUpDown, ExternalLink, FileText, ImagePlus, Loader2, Play, Plus, Trash2, Video, X } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Check, ChevronDown, ChevronsUpDown, ExternalLink, FileText, ImagePlus, Loader2, Play, Plus, RotateCcw, Trash2, Video, X } from 'lucide-react'
 import type { AssetLine, PublicationInfo, ShowcaseVideo, TaskImage } from '../types'
 import { pubSize, pubUrl } from '../lib/publications'
 import { AddPdf } from './pub/AddPdf'
@@ -7,7 +8,7 @@ import { useStore } from '../data/store'
 import { VideoCategoryPicker } from './VideoCategoryChips'
 import { VideoSpecsPicker, type Specs } from './VideoSpecs'
 import { ClearButton } from './ui/ClearButton'
-import { MAX_LINES, MAX_VIDEOS_PER_LINE, autoAssetName, checkAssetUrl, duplicateNames, lineIsEmpty, lineProblems, linkHost, makeVideo, newLine, parseVideoUrl, verifyVideo, videoThumb } from '../lib/links'
+import { MAX_LINES, MAX_VIDEOS_PER_LINE, autoAssetName, checkAssetUrl, duplicateNames, lineIsEmpty, lineProblems, linkHost, makeVideo, newLine, parseVideoUrl, verifyVideo, videoThumb, youtubeInfo } from '../lib/links'
 import { ACCEPTED_IMAGE_TYPES } from '../lib/image'
 import { cx } from '../lib/format'
 import { faKey } from '../lib/faLinks'
@@ -544,6 +545,7 @@ function LineCard({
                     label={line.videos.length > 1 ? `Video ${i + 1} other versions` : 'Other versions'}
                   />
                   <VideoDescription
+                    videoId={v.provider === 'youtube' ? v.videoId : undefined}
                     value={v.description ?? ''}
                     onChange={(d) => update({ videos: line.videos.map((x) => (x.id === v.id ? { ...x, description: d || undefined } : x)) })}
                   />
@@ -780,36 +782,120 @@ function PublicationPanel({ line, update, onEmpty }: { line: AssetLine; update: 
 }
 
 /**
- * A video's own description (e.g. a stakeholder's wording) — shown in VideoView instead of YouTube's.
- * Collapsed to a small button until used.
+ * A video's description in VideoView: YouTube's own, unless the video has its own (e.g. a
+ * stakeholder's wording). A one-line button like the pickers above it; the editor opens beside it.
  */
-function VideoDescription({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const [open, setOpen] = useState(!!value)
-  if (!open)
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        title="Write a description for VideoView (otherwise YouTube’s is used)"
-        className="flex h-8 w-full items-center gap-1.5 rounded-lg border border-dashed border-line px-2.5 text-xs text-muted transition hover:border-ink/30 hover:text-ink"
-      >
-        <Plus className="h-3.5 w-3.5" /> Own description
-      </button>
-    )
+function VideoDescription({ videoId, value, onChange }: { videoId?: string; value: string; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
+  const [yt, setYt] = useState<string | null>(null) // null = not loaded yet
+  const btn = useRef<HTMLButtonElement>(null)
+  const pop = useRef<HTMLDivElement>(null)
+  const W = 420
+  const H = 300
+  const own = value.trim() !== ''
+
+  useEffect(() => {
+    if (!open || yt !== null) return
+    if (!videoId) return setYt('')
+    let live = true
+    void youtubeInfo(videoId).then((i) => live && setYt(i?.description ?? ''))
+    return () => {
+      live = false
+    }
+  }, [open, videoId, yt])
+  useLayoutEffect(() => {
+    if (!open || !btn.current) return
+    const place = () => {
+      const r = btn.current!.getBoundingClientRect()
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - W - 8))
+      const top = r.bottom + 4 + H > window.innerHeight && r.top - 4 - H > 8 ? r.top - 4 - H : r.bottom + 4
+      setPos({ left, top })
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [open])
+  useEffect(() => {
+    if (!open) return
+    const down = (e: MouseEvent) => {
+      const t = e.target as Node
+      if (!pop.current?.contains(t) && !btn.current?.contains(t)) setOpen(false)
+    }
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation() // close this, not the dialog behind it
+      setOpen(false)
+      btn.current?.focus()
+    }
+    document.addEventListener('mousedown', down)
+    document.addEventListener('keydown', key, true)
+    return () => {
+      document.removeEventListener('mousedown', down)
+      document.removeEventListener('keydown', key, true)
+    }
+  }, [open])
+
   return (
-    <label className="block">
-      <span className="mb-1 flex items-center justify-between text-[11px] font-semibold text-muted">
-        Own description
-        <span className="font-normal text-faint">empty = YouTube’s</span>
-      </span>
-      <textarea
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        rows={3}
-        autoFocus={!value}
-        placeholder="Shown in VideoView instead of YouTube’s description"
-        className="input w-full resize-y py-1.5 text-xs"
-      />
-    </label>
+    <>
+      <button
+        ref={btn}
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        title={own ? value : 'VideoView shows the YouTube description — click to write your own'}
+        className={cx(
+          'flex h-8 w-full min-w-0 items-center gap-1.5 rounded-lg border bg-card pl-2.5 pr-1.5 text-xs transition',
+          open ? 'border-ink/40 text-ink' : 'border-line hover:border-ink/30',
+        )}
+      >
+        <span className={cx('truncate', own ? 'font-medium text-ink' : 'text-muted')}>{own ? 'Own description' : 'YouTube description'}</span>
+        <ChevronDown className={cx('ml-auto h-3.5 w-3.5 shrink-0 text-faint transition-transform', open && 'rotate-180')} />
+      </button>
+      {open &&
+        pos &&
+        createPortal(
+          <div
+            ref={pop}
+            role="dialog"
+            aria-label="Video description"
+            style={{ left: pos.left, top: pos.top, width: W }}
+            className="fixed z-[70] rounded-xl border border-line bg-card p-3 shadow-lg"
+          >
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="text-[13px] font-semibold text-ink">Description in VideoView</p>
+              <p className="text-[11px] text-faint">{own ? 'Own — replaces YouTube’s' : 'Showing YouTube’s'}</p>
+            </div>
+            <textarea
+              value={value}
+              onChange={(e) => onChange(e.target.value)}
+              rows={7}
+              autoFocus={own}
+              aria-label="Own description"
+              placeholder={yt === null ? 'Loading YouTube’s description…' : yt || 'No YouTube description — write one here'}
+              className="input mt-2 w-full resize-y text-[13px] leading-relaxed placeholder:text-faint"
+            />
+            <div className="mt-2 flex items-center gap-2">
+              <p className="mr-auto text-[11px] text-muted">{own ? 'Clear it to go back to YouTube’s.' : 'Type to write your own.'}</p>
+              {!own && !!yt && (
+                <button type="button" onClick={() => onChange(yt)} className="btn-ghost h-7 px-2.5 text-xs">
+                  Edit YouTube’s
+                </button>
+              )}
+              {own && (
+                <button type="button" onClick={() => onChange('')} className="btn-ghost h-7 px-2.5 text-xs">
+                  <RotateCcw className="h-3.5 w-3.5" /> Use YouTube’s
+                </button>
+              )}
+            </div>
+          </div>,
+          document.body,
+        )}
+    </>
   )
 }

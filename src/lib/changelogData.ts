@@ -26,6 +26,16 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.34.1',
+    date: '2026-12-21',
+    notes: [
+      {
+        kind: 'improved',
+        text: 'Task Assets: a video’s description is one tidy button (“YouTube description” / “Own description”) that opens a roomy editor — YouTube’s text shown as a guide, “Edit YouTube’s” to start from it, “Use YouTube’s” to go back.',
+      },
+    ],
+  },
+  {
     version: '0.34.0',
     date: '2026-12-21',
     title: 'Real VideoView videos; own descriptions',

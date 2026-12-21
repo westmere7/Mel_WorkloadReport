@@ -1941,3 +1941,9 @@ marks an own description. The task note is no longer used as a description. Edit
 "Own description" under each video (empty = YouTube's); VideoView's own videos: edit panel →
 Description. `linesSignature` includes the description so description-only edits save.
 
+**v0.34.1.** Task Assets → each video: `VideoDescription` is a picker-style button (“YouTube description”
+muted / “Own description” bold, same h-8 style as the category and versions pickers) opening a 420px
+portal editor: textarea (YouTube’s text as placeholder via `youtubeInfo`), “Edit YouTube’s” copies it in,
+“Use YouTube’s” clears the own one. Focuses the box only when an own description exists (the red
+focus ring read as an error on open).
+
