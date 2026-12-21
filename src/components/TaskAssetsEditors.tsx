@@ -543,6 +543,10 @@ function LineCard({
                     onChange={(sp) => update({ videos: line.videos.map((x) => (x.id === v.id ? { ...x, sizes: sp.sizes, lengths: sp.lengths } : x)) })}
                     label={line.videos.length > 1 ? `Video ${i + 1} other versions` : 'Other versions'}
                   />
+                  <VideoDescription
+                    value={v.description ?? ''}
+                    onChange={(d) => update({ videos: line.videos.map((x) => (x.id === v.id ? { ...x, description: d || undefined } : x)) })}
+                  />
                 </div>
               </div>
             )
@@ -772,5 +776,40 @@ function PublicationPanel({ line, update, onEmpty }: { line: AssetLine; update: 
         />
       </div>
     </div>
+  )
+}
+
+/**
+ * A video's own description (e.g. a stakeholder's wording) — shown in VideoView instead of YouTube's.
+ * Collapsed to a small button until used.
+ */
+function VideoDescription({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(!!value)
+  if (!open)
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        title="Write a description for VideoView (otherwise YouTube’s is used)"
+        className="flex h-8 w-full items-center gap-1.5 rounded-lg border border-dashed border-line px-2.5 text-xs text-muted transition hover:border-ink/30 hover:text-ink"
+      >
+        <Plus className="h-3.5 w-3.5" /> Own description
+      </button>
+    )
+  return (
+    <label className="block">
+      <span className="mb-1 flex items-center justify-between text-[11px] font-semibold text-muted">
+        Own description
+        <span className="font-normal text-faint">empty = YouTube’s</span>
+      </span>
+      <textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        rows={3}
+        autoFocus={!value}
+        placeholder="Shown in VideoView instead of YouTube’s description"
+        className="input w-full resize-y py-1.5 text-xs"
+      />
+    </label>
   )
 }

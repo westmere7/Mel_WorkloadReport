@@ -827,9 +827,16 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
 
       <label className="block md:col-span-2">
         <span className={label}>
-          Description <span className="font-normal text-faint">optional</span>
+          Description <span className="font-normal text-faint">optional — leave empty to use YouTube’s description</span>
         </span>
-        <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} aria-label="Description" className="input resize-y" />
+        <textarea
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          rows={3}
+          aria-label="Description"
+          placeholder="YouTube’s description is shown unless you write your own here"
+          className="input resize-y"
+        />
       </label>
 
       <div className="flex flex-wrap items-center gap-3 md:col-span-2">

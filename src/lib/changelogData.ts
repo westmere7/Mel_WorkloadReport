@@ -26,6 +26,25 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.34.0',
+    date: '2026-12-21',
+    title: 'Real VideoView videos; own descriptions',
+    notes: [
+      {
+        kind: 'new',
+        text: 'VideoView shows the real videos from the Production Team sheet (the placeholders are gone; the GCMC showreel stays), each on its task with its final artwork link.',
+      },
+      {
+        kind: 'new',
+        text: 'A video shows YouTube’s own description unless it has one of its own: add or edit it in a task’s Assets (“Own description”) or a VideoView video’s edit panel. Clear it to go back to YouTube’s.',
+      },
+      {
+        kind: 'improved',
+        text: 'VideoView no longer shows a task’s internal note as a video’s description.',
+      },
+    ],
+  },
+  {
     version: '0.33.1',
     date: '2026-12-14',
     notes: [

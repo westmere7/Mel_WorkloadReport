@@ -24,8 +24,9 @@
  *             SUPABASE_ANON_KEY.
  *
  * VIDEO SIZE (VideoView sizes its player to each video's exact proportions — no black bars):
- *   GET /yt?id=<11-char YouTube id>   → { width, height }: the player size the official YouTube
- *             Data API reports for the video (its true proportions). Secret: YOUTUBE_API_KEY
+ *   GET /yt?id=<11-char YouTube id>   → { width, height, title, description, publishedAt }: the
+ *             player size the official YouTube Data API reports (the video's true proportions),
+ *             plus its YouTube title, description and publish date. Secret: YOUTUBE_API_KEY
  *             (Google Cloud project "GCMC VideoView", key limited to the YouTube Data API v3).
  *             Answers are cached for 30 days; the key never leaves the Worker.
  */
@@ -123,19 +124,21 @@ async function ytSize(url, env, ctx) {
   if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return json({ error: 'bad id' }, 400)
   if (!env.YOUTUBE_API_KEY) return json({ error: 'not set up' }, 503)
   const cache = caches.default
-  const key = new Request(`https://yt-size.cache/${id}`)
+  const key = new Request(`https://yt-info-v2.cache/${id}`)
   const hit = await cache.match(key)
   if (hit) return json(await hit.json(), 200, { 'Cache-Control': 'public, max-age=86400', 'X-Cache': 'HIT' })
   // maxWidth + maxHeight: YouTube fits the player inside 1000×1000 keeping the video's own proportions.
-  const api = `https://www.googleapis.com/youtube/v3/videos?part=player&id=${id}&maxWidth=1000&maxHeight=1000&key=${encodeURIComponent(env.YOUTUBE_API_KEY)}`
+  const api = `https://www.googleapis.com/youtube/v3/videos?part=player,snippet&id=${id}&maxWidth=1000&maxHeight=1000&key=${encodeURIComponent(env.YOUTUBE_API_KEY)}`
   const res = await fetch(api)
   if (!res.ok) return json({ error: `youtube ${res.status}` }, 502)
   const data = await res.json()
-  const p = data.items && data.items[0] && data.items[0].player
+  const item = data.items && data.items[0]
+  const p = item && item.player
+  const sn = (item && item.snippet) || {}
   const width = p ? Number(p.embedWidth) : 0
   const height = p ? Number(p.embedHeight) : 0
   if (!width || !height) return json({ error: 'not found' }, 404)
-  const out = { width, height }
+  const out = { width, height, title: sn.title || '', description: sn.description || '', publishedAt: sn.publishedAt || '' }
   ctx.waitUntil(cache.put(key, new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=2592000' } })))
   return json(out, 200, { 'Cache-Control': 'public, max-age=86400' })
 }

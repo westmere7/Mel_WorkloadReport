@@ -132,7 +132,7 @@ export function VideoDetail({
               {video.demo && <span className="rounded-full bg-subtle px-2.5 py-1 text-xs font-semibold text-faint">Demo</span>}
             </div>
             <h2 className="mt-4 font-display text-[1.75rem] font-bold leading-[1.15]">{video.title}</h2>
-            {video.description && <p className="mt-3 text-[13px] leading-relaxed text-muted">{video.description}</p>}
+            {video.description && <p className="mt-3 whitespace-pre-line break-words text-[13px] leading-relaxed text-muted">{video.description}</p>}
           </div>
 
           {/* 2 · The facts, as label → value rows. */}

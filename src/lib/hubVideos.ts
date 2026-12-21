@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../data/store'
 import { faKey } from './faLinks'
-import { shapeOfRatio, tidyVideoTitle, youtubeRatio, youtubeTitle } from './links'
+import { shapeOfRatio, tidyVideoTitle, youtubeInfo, youtubeTitle } from './links'
 import { DEMO_VIDEOS } from '../data/demoVideos'
 import type { StandaloneVideo, Task, VideoCategory, VideoHubPrefs, VideoShape } from '../types'
 
@@ -26,6 +26,8 @@ export interface HubVideo {
   /** The first category — the one shown on labels. */
   category: string
   description?: string
+  /** True when the description is the video's own (a stakeholder's), not YouTube's. */
+  customDescription?: boolean
   taskId?: string
   taskName: string
   campaign: string
@@ -137,7 +139,8 @@ export function videosFromTasks(
             title: hubTitle(v, line, t.name, source, ytTitles),
             categories: names,
             category: names[0],
-            description: v.description || t.note || undefined,
+            // The stakeholder's own description (set on the video) — else YouTube's, filled in below.
+            ...(v.description ? { description: v.description, customDescription: true } : {}),
             taskId: t.id,
             lineId: line.id,
             entryId: v.id,
@@ -168,7 +171,7 @@ export function videosFromHub(list: StandaloneVideo[], cats: VideoCategory[]): H
       title: v.title || 'Untitled video',
       categories: names,
       category: names[0],
-      description: v.description,
+      ...(v.description ? { description: v.description, customDescription: true } : {}),
       taskName: '',
       campaign: '',
       squad: '',
@@ -199,43 +202,54 @@ export function useHubVideos(): HubVideo[] {
     [tasks, cats, source, ytTitles, settings.hubVideos],
   )
   // Videos saved before sizes were kept: their exact proportions, looked up once (this browser).
-  const ratios = useYoutubeRatios(list)
+  // What YouTube says (exact size + its description), looked up once per browser for what's missing.
+  const yt = useYoutubeInfo(list)
   return useMemo(
     () =>
       list.map((v) => {
-        if (v.ratio) return v.shape ? v : { ...v, shape: shapeOfRatio(v.ratio) }
-        const r = ratios[v.videoId]
-        return r ? { ...v, ratio: r, shape: shapeOfRatio(r) } : v
+        const info = yt[v.videoId]
+        const ratio = v.ratio ?? info?.r
+        return {
+          ...v,
+          ...(ratio ? { ratio, shape: v.shape ?? shapeOfRatio(ratio) } : {}),
+          // No description of its own → YouTube's.
+          ...(!v.description && info?.d ? { description: info.d } : {}),
+        }
       }),
-    [list, ratios],
+    [list, yt],
   )
 }
 
-const YT_RATIOS_KEY = 'mwr.hub.ytRatios'
+const YT_INFO_KEY = 'mwr.hub.ytInfo'
+type YtInfo = { r?: number; d?: string }
 
-/** Exact proportions for videos saved without them — asked of the YouTube Data API (through the
- *  Worker) once and remembered in this browser. Never written back (the hub is read-only). */
-function useYoutubeRatios(videos: HubVideo[]): Record<string, number> {
-  const [ratios, setRatios] = useState<Record<string, number>>(() => {
+/** Exact proportions and YouTube descriptions for videos that don't carry their own — asked of the
+ *  YouTube Data API (through the Worker) once and remembered in this browser. Never written back. */
+function useYoutubeInfo(videos: HubVideo[]): Record<string, YtInfo> {
+  const [info, setInfo] = useState<Record<string, YtInfo>>(() => {
     try {
-      return JSON.parse(localStorage.getItem(YT_RATIOS_KEY) ?? '{}') as Record<string, number>
+      return JSON.parse(localStorage.getItem(YT_INFO_KEY) ?? '{}') as Record<string, YtInfo>
     } catch {
       return {}
     }
   })
-  const missing = useMemo(() => [...new Set(videos.filter((v) => !v.ratio && !v.demo && !ratios[v.videoId]).map((v) => v.videoId))], [videos, ratios])
+  const missing = useMemo(
+    () => [...new Set(videos.filter((v) => !v.demo && !info[v.videoId] && (!v.ratio || !v.description)).map((v) => v.videoId))],
+    [videos, info],
+  )
   const key = missing.join(',')
   useEffect(() => {
     if (!missing.length) return
     let live = true
-    void Promise.all(missing.map(async (id) => [id, await youtubeRatio(id)] as const)).then((found) => {
+    void Promise.all(missing.map(async (id) => [id, await youtubeInfo(id)] as const)).then((found) => {
       if (!live) return
-      const add = Object.fromEntries(found.filter((f): f is readonly [string, number] => !!f[1]))
+      const add: Record<string, YtInfo> = {}
+      for (const [id, i] of found) if (i) add[id] = { ...(i.ratio ? { r: i.ratio } : {}), d: i.description }
       if (!Object.keys(add).length) return
-      setRatios((prev) => {
+      setInfo((prev) => {
         const next = { ...prev, ...add }
         try {
-          localStorage.setItem(YT_RATIOS_KEY, JSON.stringify(next))
+          localStorage.setItem(YT_INFO_KEY, JSON.stringify(next))
         } catch {
           /* storage unavailable — fine, they're asked again next visit */
         }
@@ -247,7 +261,7 @@ function useYoutubeRatios(videos: HubVideo[]): Record<string, number> {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
-  return ratios
+  return info
 }
 
 const YT_TITLES_KEY = 'mwr.hub.ytTitles'

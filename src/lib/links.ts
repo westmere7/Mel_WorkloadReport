@@ -167,7 +167,7 @@ export const linesSignature = (lines: AssetLine[]) =>
       l.faUrl.trim(),
       l.imageIds.join(','),
       // Title and upload date count too (both can be edited from VideoView settings).
-      l.videos.map((v) => `${v.provider}:${v.videoId}:${(v.categories ?? []).join('+')}:${(v.sizes ?? []).join('+')}:${(v.lengths ?? []).join('+')}:${v.title ?? ''}:${v.addedAt ?? ''}`).join(','),
+      l.videos.map((v) => `${v.provider}:${v.videoId}:${(v.categories ?? []).join('+')}:${(v.sizes ?? []).join('+')}:${(v.lengths ?? []).join('+')}:${v.title ?? ''}:${v.addedAt ?? ''}:${v.description ?? ''}`).join(','),
       // PDFs and the publication's details count as changes too.
       (l.publications ?? []).map((p) => `${p.id}:${p.language}`).join(','),
       JSON.stringify(l.publication ?? null),
@@ -371,16 +371,37 @@ export const cleanRatio = (r: unknown): number | undefined => (typeof r === 'num
  * the publications Worker (GET /yt — the API key stays in the Worker). Undefined if unreachable.
  */
 export async function youtubeRatio(videoId: string): Promise<number | undefined> {
+  return (await youtubeInfo(videoId))?.ratio
+}
+
+/**
+ * What the official YouTube Data API says about a video (through the Worker): its exact proportions,
+ * its YouTube description (tidied — hashtag lines dropped) and when it was published.
+ */
+export async function youtubeInfo(videoId: string): Promise<{ ratio?: number; description: string; publishedAt?: string } | undefined> {
   try {
     const base = (import.meta.env.VITE_PUBLICATIONS_URL as string | undefined) ?? 'https://gcmc-publications.danh-nguyen15.workers.dev'
     const res = await fetch(`${base}/yt?id=${encodeURIComponent(videoId)}`)
     if (!res.ok) return undefined
-    const j = (await res.json()) as { width?: number; height?: number }
-    return j.width && j.height ? cleanRatio(j.width / j.height) : undefined
+    const j = (await res.json()) as { width?: number; height?: number; description?: string; publishedAt?: string }
+    return {
+      ratio: j.width && j.height ? cleanRatio(j.width / j.height) : undefined,
+      description: tidyYoutubeDescription(j.description ?? ''),
+      ...(j.publishedAt ? { publishedAt: j.publishedAt.slice(0, 10) } : {}),
+    }
   } catch {
     return undefined
   }
 }
+
+/** A YouTube description, tidied for VideoView: no hashtag-only lines, no runs of blank lines. */
+export const tidyYoutubeDescription = (d: string) =>
+  d
+    .split('\n')
+    .filter((l) => !/^\s*(#[\p{L}\p{N}_]+\s*)+$/u.test(l))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
 
 /** Drops a trailing channel tag ("… | RMIT University") and doubled spaces. */
 export const tidyVideoTitle = (t: string) =>

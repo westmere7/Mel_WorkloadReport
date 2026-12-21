@@ -1906,3 +1906,32 @@ from where it was (a failure leaves a duplicate, never a loss). The ↗ beside t
 
 **v0.33.1.** `VideoSpecsPicker bare prefix={…}`: a borderless one-line trigger (prefix = ▶ own size, then
 "· other versions"; nothing extra when empty). Used by the All videos Specs cell.
+
+## 38. Real VideoView videos + own descriptions ⚠️ v0.34.0
+
+**Import (2026-12-21).** Source: SharePoint "Production Team Content.xlsx" → sheet "VideoView data"
+(task, type, Source LINK = FA, title, description, YouTube link, green-marked categories). The 46
+placeholder video lines (every task video line except "GCMC Showreel") were removed and 16 real
+videos added, in one transaction (backup: `App_data_temp/backups/videos-before-sheet-import-2026-12-21-1544.json`,
+all tasks' `links` + `hub_videos`):
+- 10 on their tasks, one asset line each (name = title, FA = the sheet's Source LINK): VCE Careers
+  Expos, Open Day 2025 Production, Liz Wang ×3, My Open Day short form (sheet said "homepage video"),
+  Graduation Videos 2025 ×2, VTAC Timely, Change of Preference.
+- 6 WIL in Design student shorts → `settings.hub_videos` (no task "[INTON H1 and H2] WIL in Design
+  video" exists yet — move them from All videos → Source when it does).
+- Skipped: sheet rows without a YouTube link; "Meet 2025 graduate Melody (part 2)" has the same link
+  as part 1 (80MOLBuRqiA) — needs the right link.
+- Categories were assigned roughly from the sheet's marks (Domestic / International / Open Day /
+  Graduation / DSC / Brand Ad); the team will refine them. `addedAt` = YouTube publish date.
+
+**Descriptions.** `ShowcaseVideo.description` / `StandaloneVideo.description` = the video's OWN
+description (a stakeholder's wording) and always wins. Without one, VideoView shows **YouTube's**
+description: Worker `GET /yt` now asks `part=player,snippet` and returns
+`{width,height,title,description,publishedAt}` (cache key `yt-info-v2`); `links.youtubeInfo` tidies
+it (`tidyYoutubeDescription` drops hashtag-only lines). `hubVideos.useYoutubeInfo` looks up videos
+missing a ratio or description once per browser (localStorage `mwr.hub.ytInfo`, replaces
+`mwr.hub.ytRatios`) — never written back, so YouTube edits show up for new browsers. `HubVideo.customDescription`
+marks an own description. The task note is no longer used as a description. Editing: task Assets →
+"Own description" under each video (empty = YouTube's); VideoView's own videos: edit panel →
+Description. `linesSignature` includes the description so description-only edits save.
+
