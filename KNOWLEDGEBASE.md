@@ -1947,3 +1947,19 @@ portal editor: textarea (YouTube’s text as placeholder via `youtubeInfo`), “
 “Use YouTube’s” clears the own one. Focuses the box only when an own description exists (the red
 focus ring read as an error on open).
 
+**v0.35.0 — one Edit video pop-up.** `HubSettings.EditVideoModal({video: HubVideo})` edits ANY video:
+VideoView's own → its `StandaloneVideo`; a task video → `VideoForm` with `onSubmit` that rewrites that
+entry (url/videoId/title/categories/sizes/lengths/addedAt/description/shape/ratio) + the line's `faUrl`
+via `updateTask` (title goes on the line name when titleSource = asset and the line has one video).
+Used by VideosHub `cardActions.edit` (cards, peek, VideoDetail) and the settings list. `VideoForm` got
+`selfKey` (skip self in the duplicate check), `onSubmit`, `submitLabel`; categories required only when
+adding; the description box shows YouTube's text as placeholder (`youtubeInfo`). ⚠️ `VideoForm`'s
+submit calls `stopPropagation`: opened from inside TaskForm (task Assets → tile), React bubbles the
+submit through the portal and would submit + close the task. In task Assets the tile (thumbnail +
+title + types) opens the same form with `submitLabel="Apply"`, writing into the line DRAFT only.
+`TaskDetails` redesigned (eyebrow, facts row, workload total + split bar, function rows with Work text
+and an asset name/count grid; Overview | Assets tabs when it has asset lines). `VideoDetail.ClampedText`:
+~8 lines (172px) with a mask fade + Show more.
+⚠️ Vite dev server once served a stale `?t=` module after a mid-edit save ("ClampedText is not
+defined"); re-saving the files fixed it.
+

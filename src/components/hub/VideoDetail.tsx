@@ -132,7 +132,7 @@ export function VideoDetail({
               {video.demo && <span className="rounded-full bg-subtle px-2.5 py-1 text-xs font-semibold text-faint">Demo</span>}
             </div>
             <h2 className="mt-4 font-display text-[1.75rem] font-bold leading-[1.15]">{video.title}</h2>
-            {video.description && <p className="mt-3 whitespace-pre-line break-words text-[13px] leading-relaxed text-muted">{video.description}</p>}
+            {video.description && <ClampedText key={video.key} text={video.description} />}
           </div>
 
           {/* 2 · The facts, as label → value rows. */}
@@ -224,7 +224,7 @@ export function VideoDetail({
               <button
                 type="button"
                 onClick={() => actions.edit(video)}
-                title={video.standaloneId ? 'Edit video' : 'Edit on its task (opens the task’s assets)'}
+                title="Edit video"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-ink transition hover:border-ink/30 hover:bg-subtle"
               >
                 <Pencil className="h-3.5 w-3.5" /> Edit
@@ -413,3 +413,38 @@ function AmbientGlow({ videoId, boxRef }: { videoId: string; boxRef: React.RefOb
 const AMBIENT_SPREAD = 160
 /** How long each still shows in the ambient glow before fading to the next. */
 const AMBIENT_STEP_MS = 7000
+
+/** A long description: about eight lines, the rest faded out — "Show more" opens it all. */
+function ClampedText({ text }: { text: string }) {
+  const MAX = 172 // px ≈ 8 lines of 13px relaxed text
+  const ref = useRef<HTMLDivElement>(null)
+  const [long, setLong] = useState(false)
+  const [open, setOpen] = useState(false)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const check = () => setLong(el.scrollHeight > MAX + 24) // a line or two over isn't worth folding
+    check()
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [text])
+  const folded = long && !open
+  return (
+    <div className="mt-3">
+      <div
+        ref={ref}
+        style={folded ? { maxHeight: MAX, WebkitMaskImage: 'linear-gradient(to bottom, #000 55%, transparent)', maskImage: 'linear-gradient(to bottom, #000 55%, transparent)' } : undefined}
+        className="overflow-hidden whitespace-pre-line break-words text-[13px] leading-relaxed text-muted"
+      >
+        {text}
+      </div>
+      {long && (
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="mt-1 text-xs font-semibold text-ink underline-offset-2 hover:underline">
+          {open ? 'Show less' : 'Show more'}
+        </button>
+      )}
+    </div>
+  )
+}
+

@@ -26,6 +26,17 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.35.0',
+    date: '2026-12-21',
+    title: 'Edit any video in one pop-up; cleaner task details',
+    notes: [
+      { kind: 'new', text: 'Edit on any video (VideoView, its full view, VideoView settings) opens that video’s own edit pop-up — title, types, versions, description, FA link and date — even for videos on a task. “Open task” is still a click away.' },
+      { kind: 'improved', text: 'A task’s Assets: each video is just its thumbnail, title and types — click it to edit in the same pop-up (changes save with the task’s assets).' },
+      { kind: 'improved', text: 'Task details redesigned: a quiet code · squad · half · size line, the name, then dates / campaign / people, the workload total with a split bar, and each function’s work and assets as clear separate rows. Assets have their own tab.' },
+      { kind: 'improved', text: 'VideoView: long descriptions show about eight lines and fade — “Show more” opens the rest. The edit pop-up shows YouTube’s description as a guide, with “Edit YouTube’s” / “Use YouTube’s instead”.' },
+    ],
+  },
+  {
     version: '0.34.1',
     date: '2026-12-21',
     notes: [

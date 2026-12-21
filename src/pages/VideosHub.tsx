@@ -35,9 +35,8 @@ import type { VideoHubPrefs } from '../types'
 import { MIcon } from '../components/ui/MIcon'
 import { isModalOpen } from '../components/ui/Modal'
 import { HubTaskModal } from '../components/hub/HubTaskModal'
-import { HubSettings, VideoForm } from '../components/hub/HubSettings'
+import { EditVideoModal, HubSettings } from '../components/hub/HubSettings'
 import { RemoveVideoDialog } from '../components/hub/RemoveVideoDialog'
-import { Modal } from '../components/ui/Modal'
 import { useAuth } from '../lib/auth'
 import { BrandDivider, HubLockup, HubWordmark, previewBrandVariant } from '../components/hub/HubBrand'
 import { loadYouTubeApi } from '../lib/youtube'
@@ -183,10 +182,10 @@ export function VideosHubPage() {
   // Signed-in card actions: edit (a task video opens its task's Assets; one added in
   // VideoView opens its form) and remove (see RemoveVideoDialog).
   const [removing, setRemoving] = useState<HubVideo | null>(null)
-  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editing, setEditing] = useState<HubVideo | null>(null)
   const cardActions = useMemo(
     () => ({
-      edit: (v: HubVideo) => (v.standaloneId ? setEditingId(v.standaloneId) : v.taskId && openTaskOn(v.taskId, 'assets')),
+      edit: (v: HubVideo) => setEditing(v),
       remove: (v: HubVideo) => setRemoving(v),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -288,7 +287,6 @@ export function VideosHubPage() {
   const step = (d: 1 | -1) => setFeatIdx((i) => (i + d + featured.length) % Math.max(1, featured.length))
 
   // Categories in Settings order (only those with videos); a video counts in each of its categories.
-  const editingVideo = editingId ? (settings.hubVideos ?? []).find((v) => v.id === editingId) : undefined
   // A video that's gone (removed from its card or its own view) closes its view.
   useEffect(() => {
     if (open && !loading && !videos.some((v) => v.key === open.key)) setOpen(null)
@@ -1123,9 +1121,7 @@ export function VideosHubPage() {
       {open && <VideoDetail video={open} all={videos} onSwitch={openVideo} onClose={() => setOpen(null)} actions={canEdit ? cardActions : null} />}
       <HubTaskModal taskId={taskId} startOn={taskStartOn} onClose={() => setTaskId(null)} />
       <RemoveVideoDialog video={removing} onClose={() => setRemoving(null)} />
-      <Modal open={!!editingVideo} onClose={() => setEditingId(null)} title="Edit video" widthClass="max-w-2xl">
-        {editingVideo && <VideoForm key={editingVideo.id} all={videos} initial={editingVideo} onDone={() => setEditingId(null)} />}
-      </Modal>
+      <EditVideoModal video={editing} all={videos} onClose={() => setEditing(null)} onOpenTask={openTaskOn} />
     </div>
     </CardActionsContext.Provider>
     </OpenTaskContext.Provider>
@@ -1603,7 +1599,7 @@ function VideoCard({ v, onOpen, fluid }: { v: HubVideo; onOpen: (v: HubVideo) =>
             <button
               type="button"
               onClick={() => actions.edit(v)}
-              title={v.standaloneId ? 'Edit video' : 'Edit on its task (opens the task’s assets)'}
+              title="Edit video"
               aria-label={`Edit ${v.title}`}
               className={cx(CARD_ICON, 'left-2.5')}
             >
@@ -1773,7 +1769,7 @@ function VideoPeek({ v, anchor, onOpen, onClose }: { v: HubVideo; anchor: DOMRec
           )}
           {actions && (
             <div className="ml-auto flex gap-1.5">
-              <button type="button" onClick={act(() => actions.edit(v))} title={v.standaloneId ? 'Edit video' : 'Edit on its task'} aria-label={`Edit ${v.title}`} className={PEEK_ICON}>
+              <button type="button" onClick={act(() => actions.edit(v))} title="Edit video" aria-label={`Edit ${v.title}`} className={PEEK_ICON}>
                 <Pencil className="h-3.5 w-3.5" />
               </button>
               <button type="button" onClick={act(() => actions.remove(v))} title="Remove…" aria-label={`Remove ${v.title}`} className={cx(PEEK_ICON, 'hover:!bg-rmit-red hover:!text-white')}>

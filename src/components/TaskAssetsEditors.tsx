@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { Check, ChevronDown, ChevronsUpDown, ExternalLink, FileText, ImagePlus, Loader2, Play, Plus, RotateCcw, Trash2, Video, X } from 'lucide-react'
-import type { AssetLine, PublicationInfo, ShowcaseVideo, TaskImage } from '../types'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Modal } from './ui/Modal'
+import { VideoForm } from './hub/HubSettings'
+import { Check, ChevronDown, ChevronsUpDown, ExternalLink, FileText, ImagePlus, Loader2, Pencil, Play, Plus, Trash2, Video, X } from 'lucide-react'
+import type { AssetLine, PublicationInfo, ShowcaseVideo, StandaloneVideo, TaskImage } from '../types'
 import { pubSize, pubUrl } from '../lib/publications'
 import { AddPdf } from './pub/AddPdf'
 import { useStore } from '../data/store'
 import { VideoCategoryPicker } from './VideoCategoryChips'
 import { VideoSpecsPicker, type Specs } from './VideoSpecs'
 import { ClearButton } from './ui/ClearButton'
-import { MAX_LINES, MAX_VIDEOS_PER_LINE, autoAssetName, checkAssetUrl, duplicateNames, lineIsEmpty, lineProblems, linkHost, makeVideo, newLine, parseVideoUrl, verifyVideo, videoThumb, youtubeInfo } from '../lib/links'
+import { MAX_LINES, MAX_VIDEOS_PER_LINE, autoAssetName, checkAssetUrl, duplicateNames, lineIsEmpty, lineProblems, linkHost, makeVideo, newLine, parseVideoUrl, verifyVideo, videoThumb } from '../lib/links'
 import { ACCEPTED_IMAGE_TYPES } from '../lib/image'
 import { cx } from '../lib/format'
 import { faKey } from '../lib/faLinks'
@@ -373,8 +374,36 @@ function LineCard({
     setVCatsMissing(false)
     setVideoOpen(false)
   }
-  const setVideoCats = (id: string, categories: string[]) =>
-    update({ videos: line.videos.map((v) => (v.id === id ? { ...v, categories } : v)) })
+  // A video's "Edit video" pop-up (the same one as VideoView's) — here it edits this task's DRAFT:
+  // the changes land when the task's assets are saved.
+  const { settings } = useStore()
+  const [editingVideo, setEditingVideo] = useState<ShowcaseVideo | null>(null)
+  const applyVideo = async (sv: StandaloneVideo) => {
+    const target = editingVideo
+    if (!target) return
+    update({
+      faUrl: sv.faUrl,
+      videos: line.videos.map((x) => {
+        if (x.id !== target.id) return x
+        const { description: _d, sizes: _s, lengths: _l, thumb, ...rest } = x
+        return {
+          ...rest,
+          ...(thumb && sv.videoId === x.videoId ? { thumb } : {}),
+          url: sv.url,
+          provider: 'youtube' as const,
+          videoId: sv.videoId,
+          title: sv.title,
+          categories: sv.categories,
+          addedAt: sv.addedAt,
+          ...(sv.description ? { description: sv.description } : {}),
+          ...(sv.sizes?.length ? { sizes: sv.sizes } : {}),
+          ...(sv.lengths?.length ? { lengths: sv.lengths } : {}),
+          ...(sv.shape ? { shape: sv.shape } : {}),
+          ...(sv.ratio ? { ratio: sv.ratio } : {}),
+        }
+      }),
+    })
+  }
   const removeVideo = (v: ShowcaseVideo) => update({ videos: line.videos.filter((x) => x.id !== v.id) })
 
   // The line's two actions, always at the end of its first row — boxed so they read as buttons.
@@ -513,46 +542,64 @@ function LineCard({
               <Loader2 className="h-4 w-4 animate-spin text-muted" />
             </div>
           ))}
-          {line.videos.map((v, i) => {
+          {line.videos.map((v) => {
             const thumb = videoThumb(v)
+            const cats = (v.categories ?? []).map((id) => settings.videoCategories.find((c) => c.id === id)?.name).filter(Boolean) as string[]
+            const open = () => (v.provider === 'youtube' ? setEditingVideo(v) : window.open(v.url, '_blank', 'noopener'))
             return (
               <div key={v.id} className={TILE}>
                 <div className="group relative aspect-video overflow-hidden rounded-xl border border-line bg-black/80">
-                  <a href={v.url} target="_blank" rel="noopener noreferrer" title={v.title ?? v.url} className="block h-full w-full">
+                  <button type="button" onClick={open} title="Edit video" aria-label={`Edit ${v.title ?? 'video'}`} className="block h-full w-full">
                     {thumb && <img src={thumb} alt="" loading="lazy" className="h-full w-full object-cover" />}
-                    <span className="absolute inset-0 flex items-center justify-center">
-                      <span className="rounded-full bg-black/60 p-1.5 text-white">
-                        <Play className="h-3 w-3 fill-current" />
+                    <span className="absolute inset-0 flex items-center justify-center bg-black/0 transition group-hover:bg-black/45">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white opacity-0 transition group-hover:opacity-100">
+                        <Pencil className="h-3 w-3" /> Edit
                       </span>
                     </span>
-                  </a>
+                  </button>
                   <button type="button" onClick={() => removeVideo(v)} title="Remove video" className={TILE_REMOVE}>
                     <X className="h-3 w-3" />
                   </button>
                 </div>
-                <div className="mt-1.5 space-y-1">
-                  <VideoCategoryPicker
-                    block
-                    value={v.categories ?? []}
-                    onChange={(c) => setVideoCats(v.id, c)}
-                    invalid={showProblems}
-                    label={line.videos.length > 1 ? `Video ${i + 1} categories` : 'Video categories'}
-                  />
-                  <VideoSpecsPicker
-                    block
-                    value={{ sizes: v.sizes ?? [], lengths: v.lengths ?? [] }}
-                    onChange={(sp) => update({ videos: line.videos.map((x) => (x.id === v.id ? { ...x, sizes: sp.sizes, lengths: sp.lengths } : x)) })}
-                    label={line.videos.length > 1 ? `Video ${i + 1} other versions` : 'Other versions'}
-                  />
-                  <VideoDescription
-                    videoId={v.provider === 'youtube' ? v.videoId : undefined}
-                    value={v.description ?? ''}
-                    onChange={(d) => update({ videos: line.videos.map((x) => (x.id === v.id ? { ...x, description: d || undefined } : x)) })}
-                  />
-                </div>
+                <button type="button" onClick={open} className="mt-1.5 block w-full min-w-0 text-left">
+                  <span className="block truncate text-xs font-semibold text-ink">{v.title || line.name || 'Untitled video'}</span>
+                  <span className={cx('block truncate text-[11px]', cats.length ? 'text-muted' : showProblems ? 'font-medium text-rmit-red' : 'text-faint')}>
+                    {cats.length ? cats.join(' · ') : 'No category'}
+                  </span>
+                </button>
               </div>
             )
           })}
+          <Modal open={!!editingVideo} onClose={() => setEditingVideo(null)} title="Edit video" widthClass="max-w-2xl">
+            {editingVideo && (
+              <>
+                <p className="-mt-1 mb-5 text-sm text-muted">
+                  Changes go into this task’s assets — <span className="font-semibold text-ink">save the assets</span> to keep them.
+                </p>
+                <VideoForm
+                  key={editingVideo.id}
+                  all={[]}
+                  initial={{
+                    id: editingVideo.id,
+                    url: editingVideo.url,
+                    videoId: editingVideo.videoId,
+                    title: editingVideo.title || line.name || '',
+                    categories: editingVideo.categories ?? [],
+                    addedAt: editingVideo.addedAt ?? new Date().toISOString().slice(0, 10),
+                    faUrl: line.faUrl ?? '',
+                    ...(editingVideo.description ? { description: editingVideo.description } : {}),
+                    ...(editingVideo.sizes?.length ? { sizes: editingVideo.sizes } : {}),
+                    ...(editingVideo.lengths?.length ? { lengths: editingVideo.lengths } : {}),
+                    ...(editingVideo.shape ? { shape: editingVideo.shape } : {}),
+                    ...(editingVideo.ratio ? { ratio: editingVideo.ratio } : {}),
+                  }}
+                  submitLabel="Apply"
+                  onSubmit={applyVideo}
+                  onDone={() => setEditingVideo(null)}
+                />
+              </>
+            )}
+          </Modal>
           {/* Placeholder for the next video — opens the link row below (same as "Video link"). */}
           {!videosFull && !videoOpen && (
             <button
@@ -778,124 +825,5 @@ function PublicationPanel({ line, update, onEmpty }: { line: AssetLine; update: 
         />
       </div>
     </div>
-  )
-}
-
-/**
- * A video's description in VideoView: YouTube's own, unless the video has its own (e.g. a
- * stakeholder's wording). A one-line button like the pickers above it; the editor opens beside it.
- */
-function VideoDescription({ videoId, value, onChange }: { videoId?: string; value: string; onChange: (v: string) => void }) {
-  const [open, setOpen] = useState(false)
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
-  const [yt, setYt] = useState<string | null>(null) // null = not loaded yet
-  const btn = useRef<HTMLButtonElement>(null)
-  const pop = useRef<HTMLDivElement>(null)
-  const W = 420
-  const H = 300
-  const own = value.trim() !== ''
-
-  useEffect(() => {
-    if (!open || yt !== null) return
-    if (!videoId) return setYt('')
-    let live = true
-    void youtubeInfo(videoId).then((i) => live && setYt(i?.description ?? ''))
-    return () => {
-      live = false
-    }
-  }, [open, videoId, yt])
-  useLayoutEffect(() => {
-    if (!open || !btn.current) return
-    const place = () => {
-      const r = btn.current!.getBoundingClientRect()
-      const left = Math.max(8, Math.min(r.left, window.innerWidth - W - 8))
-      const top = r.bottom + 4 + H > window.innerHeight && r.top - 4 - H > 8 ? r.top - 4 - H : r.bottom + 4
-      setPos({ left, top })
-    }
-    place()
-    window.addEventListener('resize', place)
-    window.addEventListener('scroll', place, true)
-    return () => {
-      window.removeEventListener('resize', place)
-      window.removeEventListener('scroll', place, true)
-    }
-  }, [open])
-  useEffect(() => {
-    if (!open) return
-    const down = (e: MouseEvent) => {
-      const t = e.target as Node
-      if (!pop.current?.contains(t) && !btn.current?.contains(t)) setOpen(false)
-    }
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      e.stopPropagation() // close this, not the dialog behind it
-      setOpen(false)
-      btn.current?.focus()
-    }
-    document.addEventListener('mousedown', down)
-    document.addEventListener('keydown', key, true)
-    return () => {
-      document.removeEventListener('mousedown', down)
-      document.removeEventListener('keydown', key, true)
-    }
-  }, [open])
-
-  return (
-    <>
-      <button
-        ref={btn}
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        title={own ? value : 'VideoView shows the YouTube description — click to write your own'}
-        className={cx(
-          'flex h-8 w-full min-w-0 items-center gap-1.5 rounded-lg border bg-card pl-2.5 pr-1.5 text-xs transition',
-          open ? 'border-ink/40 text-ink' : 'border-line hover:border-ink/30',
-        )}
-      >
-        <span className={cx('truncate', own ? 'font-medium text-ink' : 'text-muted')}>{own ? 'Own description' : 'YouTube description'}</span>
-        <ChevronDown className={cx('ml-auto h-3.5 w-3.5 shrink-0 text-faint transition-transform', open && 'rotate-180')} />
-      </button>
-      {open &&
-        pos &&
-        createPortal(
-          <div
-            ref={pop}
-            role="dialog"
-            aria-label="Video description"
-            style={{ left: pos.left, top: pos.top, width: W }}
-            className="fixed z-[70] rounded-xl border border-line bg-card p-3 shadow-lg"
-          >
-            <div className="flex items-baseline justify-between gap-3">
-              <p className="text-[13px] font-semibold text-ink">Description in VideoView</p>
-              <p className="text-[11px] text-faint">{own ? 'Own — replaces YouTube’s' : 'Showing YouTube’s'}</p>
-            </div>
-            <textarea
-              value={value}
-              onChange={(e) => onChange(e.target.value)}
-              rows={7}
-              autoFocus={own}
-              aria-label="Own description"
-              placeholder={yt === null ? 'Loading YouTube’s description…' : yt || 'No YouTube description — write one here'}
-              className="input mt-2 w-full resize-y text-[13px] leading-relaxed placeholder:text-faint"
-            />
-            <div className="mt-2 flex items-center gap-2">
-              <p className="mr-auto text-[11px] text-muted">{own ? 'Clear it to go back to YouTube’s.' : 'Type to write your own.'}</p>
-              {!own && !!yt && (
-                <button type="button" onClick={() => onChange(yt)} className="btn-ghost h-7 px-2.5 text-xs">
-                  Edit YouTube’s
-                </button>
-              )}
-              {own && (
-                <button type="button" onClick={() => onChange('')} className="btn-ghost h-7 px-2.5 text-xs">
-                  <RotateCcw className="h-3.5 w-3.5" /> Use YouTube’s
-                </button>
-              )}
-            </div>
-          </div>,
-          document.body,
-        )}
-    </>
   )
 }

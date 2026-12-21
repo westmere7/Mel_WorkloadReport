@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ExternalLink, Loader2, Pencil, Play, Plus, Search, Trash2, X } from 'lucide-react'
 import { useStore } from '../../data/store'
 import { useAuth } from '../../lib/auth'
-import { checkAssetUrl, linkHost, parseVideoUrl, verifyVideo } from '../../lib/links'
+import { checkAssetUrl, linkHost, parseVideoUrl, verifyVideo, youtubeInfo } from '../../lib/links'
 import { Poster } from './Poster'
 import { cx, formatDate, toMessage } from '../../lib/format'
 import { Modal } from '../ui/Modal'
@@ -165,7 +165,7 @@ export function HubSettings({
       setSaveError(toMessage(e))
     }
   }
-  const [editing, setEditing] = useState<StandaloneVideo | null>(null)
+  const [editing, setEditing] = useState<HubVideo | null>(null)
   const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState<HubVideo | null>(null)
   const [moving, setMoving] = useState<HubVideo | null>(null)
@@ -431,7 +431,7 @@ export function HubSettings({
                   </div>
                 </div>
                 <div className="flex shrink-0 flex-col gap-1">
-                  <RowActions v={v} own={own} onEdit={() => (own ? setEditing(own) : onOpenTask(v.taskId!, 'assets'))} onRemove={() => setRemoving(v)} />
+                  <RowActions v={v} own={own} onEdit={() => setEditing(v)} onRemove={() => setRemoving(v)} />
                 </div>
               </li>
             )
@@ -476,7 +476,7 @@ export function HubSettings({
                         </button>
                         <button
                           type="button"
-                          onClick={() => (own ? setEditing(own) : onOpenTask(v.taskId!, 'assets'))}
+                          onClick={() => setEditing(v)}
                           title={own ? 'Edit this video' : 'Edit on its task (opens the task’s assets)'}
                           className="line-clamp-2 max-w-[30rem] text-left font-semibold transition hover:text-rmit-red"
                         >
@@ -571,7 +571,7 @@ export function HubSettings({
                     <td className={cx('py-4 pl-4 text-right', showShape ? 'pr-2' : 'pr-6 sm:pr-8')}>
                       {/* Edit (a task video opens its task's Assets) and remove (a task video asks: link or whole line). */}
                       <span className="inline-flex items-center gap-0.5">
-                        <RowActions v={v} own={own} onEdit={() => (own ? setEditing(own) : onOpenTask(v.taskId!, 'assets'))} onRemove={() => setRemoving(v)} />
+                        <RowActions v={v} own={own} onEdit={() => setEditing(v)} onRemove={() => setRemoving(v)} />
                       </span>
                     </td>
                     {showShape && (
@@ -608,9 +608,7 @@ export function HubSettings({
         {adding && <VideoForm key="add" all={videos} onDone={() => setAdding(false)} />}
       </Modal>
 
-      <Modal open={!!editing} onClose={() => setEditing(null)} title="Edit video" widthClass="max-w-2xl">
-        {editing && <VideoForm key={editing.id} all={videos} initial={editing} onDone={() => setEditing(null)} />}
-      </Modal>
+      <EditVideoModal video={editing} all={videos} onClose={() => setEditing(null)} onOpenTask={onOpenTask} />
 
       <RemoveVideoDialog video={removing} onClose={() => setRemoving(null)} />
 
@@ -633,7 +631,24 @@ function ShapeIcon({ shape }: { shape: VideoShape }) {
 
 
 /** Add (no `initial`) or edit a hub video: YouTube link (checked), title, categories, FA link, date, description. */
-export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?: StandaloneVideo; onDone?: () => void }) {
+export function VideoForm({
+  all,
+  initial,
+  onDone,
+  selfKey,
+  onSubmit,
+  submitLabel,
+}: {
+  all: HubVideo[]
+  initial?: StandaloneVideo
+  onDone?: () => void
+  /** The video being edited (its catalogue key) — not a duplicate of itself. */
+  selfKey?: string
+  /** Save somewhere else (a task video saves onto its task) instead of VideoView's own list. */
+  onSubmit?: (video: StandaloneVideo) => Promise<void>
+  /** The save button's words (default "Save changes" / "Add to VideoView"). */
+  submitLabel?: string
+}) {
   const { settings, saveSettings } = useStore()
   const { user } = useAuth()
   const [url, setUrl] = useState(initial?.url ?? '')
@@ -653,7 +668,18 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
   const ytId = parsed?.ok && parsed.provider === 'youtube' ? parsed.videoId : null
   const linkProblem = !parsed ? null : !parsed.ok ? parsed.reason : parsed.provider !== 'youtube' ? 'The hub plays YouTube videos only.' : null
   // Already in the hub? (On a task, or added here — editing skips itself.)
-  const dupe = ytId ? all.find((v) => v.videoId === ytId && v.standaloneId !== initial?.id) : undefined
+  const dupe = ytId ? all.find((v) => v.videoId === ytId && v.key !== selfKey && v.standaloneId !== initial?.id) : undefined
+  // YouTube's own description — the guide in the Description box (shown when it's left empty).
+  const [ytDesc, setYtDesc] = useState<string | null>(null)
+  useEffect(() => {
+    setYtDesc(null)
+    if (!ytId) return
+    let live = true
+    void youtubeInfo(ytId).then((i) => live && setYtDesc(i?.description ?? ''))
+    return () => {
+      live = false
+    }
+  }, [ytId])
 
   // Check the video with YouTube a moment after the link looks right; take its title.
   const [check, setCheck] = useState<{ id: string; state: 'checking' | 'ok' | 'bad'; reason?: string; shape?: VideoShape; ratio?: number } | null>(
@@ -685,7 +711,7 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
     dupe && (dupe.taskId ? `Already in VideoView — on the task “${dupe.taskName}”.` : 'Already in VideoView.'),
     checked?.state === 'bad' && checked.reason,
     !title.trim() && 'Give it a title.',
-    cats.length === 0 && 'Pick at least one category.',
+    !initial && cats.length === 0 && 'Pick at least one category.',
     faCheck && !faCheck.ok && `FA link — ${faCheck.reason}`,
   ].filter(Boolean) as string[]
   const ready = problems.length === 0 && checked?.state === 'ok'
@@ -712,7 +738,8 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
       ...(initial?.addedBy ? { addedBy: initial.addedBy } : user ? { addedBy: user } : {}),
     }
     try {
-      await saveSettings({ ...settings, hubVideos: initial ? list.map((v) => (v.id === initial.id ? video : v)) : [video, ...list] })
+      if (onSubmit) await onSubmit(video)
+      else await saveSettings({ ...settings, hubVideos: initial ? list.map((v) => (v.id === initial.id ? video : v)) : [video, ...list] })
       if (initial || onDone) onDone?.()
       else {
         setUrl('')
@@ -737,6 +764,9 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
     <form
       onSubmit={(e) => {
         e.preventDefault()
+        // Opened from inside another form (a task's Assets): React bubbles submit through the portal —
+        // don't let it submit (and close) the task too.
+        e.stopPropagation()
         void save()
       }}
       className="grid gap-x-5 gap-y-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
@@ -801,7 +831,7 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
 
       <div>
         <span className={label}>
-          Category <span className="text-rmit-red">*</span>
+          Category {!initial && <span className="text-rmit-red">*</span>}
         </span>
         <VideoCategoryPicker value={cats} onChange={setCats} invalid={tried} label="Video categories" />
       </div>
@@ -827,22 +857,35 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
 
       <label className="block md:col-span-2">
         <span className={label}>
-          Description <span className="font-normal text-faint">optional — leave empty to use YouTube’s description</span>
+          Description{' '}
+          <span className="font-normal text-faint">{description.trim() ? 'own — replaces YouTube’s' : 'YouTube’s is shown (greyed) — type to write your own'}</span>
         </span>
         <textarea
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          rows={3}
+          rows={5}
           aria-label="Description"
-          placeholder="YouTube’s description is shown unless you write your own here"
-          className="input resize-y"
+          placeholder={!ytId ? 'Shown in VideoView' : ytDesc === null ? 'Loading YouTube’s description…' : ytDesc || 'No YouTube description — write one here'}
+          className="input resize-y text-[13px] leading-relaxed"
         />
+        <span className="mt-1.5 flex gap-3 text-[11px]">
+          {!description.trim() && !!ytDesc && (
+            <button type="button" onClick={() => setDescription(ytDesc)} className="font-semibold text-muted underline-offset-2 hover:text-ink hover:underline">
+              Edit YouTube’s
+            </button>
+          )}
+          {!!description.trim() && (
+            <button type="button" onClick={() => setDescription('')} className="font-semibold text-muted underline-offset-2 hover:text-ink hover:underline">
+              Use YouTube’s instead
+            </button>
+          )}
+        </span>
       </label>
 
       <div className="flex flex-wrap items-center gap-3 md:col-span-2">
         <button type="submit" className="btn-primary" disabled={saving}>
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : initial ? null : <Plus className="h-4 w-4" />}
-          {initial ? 'Save changes' : 'Add to VideoView'}
+          {submitLabel ?? (initial ? 'Save changes' : 'Add to VideoView')}
         </button>
         {onDone && (
           <button type="button" className="btn-outline" onClick={onDone}>
@@ -856,6 +899,112 @@ export function VideoForm({ all, initial, onDone }: { all: HubVideo[]; initial?:
   )
 }
 
+/**
+ * "Edit video" for ANY video: one added in VideoView edits its own entry; one on a task edits that
+ * video on its task (title, types, versions, description, FA link, date — even its link) without
+ * opening the whole task. The task is a click away for anything else.
+ */
+export function EditVideoModal({
+  video,
+  all,
+  onClose,
+  onOpenTask,
+}: {
+  video: HubVideo | null
+  all: HubVideo[]
+  onClose: () => void
+  onOpenTask?: (taskId: string, on?: 'details' | 'assets') => void
+}) {
+  const { settings, tasks, updateTask } = useStore()
+  const titleSource = settings.videoHub?.titleSource ?? 'youtube'
+  const own = video?.standaloneId ? (settings.hubVideos ?? []).find((h) => h.id === video.standaloneId) : undefined
+  const task = video?.taskId ? tasks.find((t) => t.id === video.taskId) : undefined
+  const line = task?.links?.lines.find((l) => l.id === video?.lineId)
+  const entry = line?.videos.find((x) => x.id === video?.entryId)
+  // The task video as the form's starting point — its OWN description only (never YouTube's fallback).
+  const initial: StandaloneVideo | undefined =
+    own ??
+    (video && line && entry
+      ? {
+          id: entry.id,
+          url: entry.url,
+          videoId: entry.videoId,
+          title: video.title,
+          categories: entry.categories ?? [],
+          addedAt: entry.addedAt ?? video.date?.slice(0, 10) ?? new Date().toISOString().slice(0, 10),
+          faUrl: line.faUrl ?? '',
+          ...(entry.description ? { description: entry.description } : {}),
+          ...(entry.sizes?.length ? { sizes: entry.sizes } : {}),
+          ...(entry.lengths?.length ? { lengths: entry.lengths } : {}),
+          ...(entry.shape ? { shape: entry.shape } : {}),
+          ...(entry.ratio ? { ratio: entry.ratio } : {}),
+        }
+      : undefined)
+
+  const saveOnTask = async (sv: StandaloneVideo) => {
+    const t = tasks.find((x) => x.id === video?.taskId)
+    if (!t || !video) throw new Error('Its task wasn’t found — reload and try again.')
+    const lines = (t.links?.lines ?? []).map((l) => {
+      if (l.id !== video.lineId) return l
+      // VideoView shows asset names → a one-video line's name IS the video's title.
+      const titleOnLine = titleSource === 'asset' && l.videos.length === 1
+      return {
+        ...l,
+        faUrl: sv.faUrl,
+        ...(titleOnLine ? { name: sv.title } : {}),
+        videos: l.videos.map((x) => {
+          if (x.id !== video.entryId) return x
+          const { description: _d, sizes: _s, lengths: _l, ...rest } = x
+          return {
+            ...rest,
+            url: sv.url,
+            provider: 'youtube' as const,
+            videoId: sv.videoId,
+            ...(titleOnLine ? {} : { title: sv.title }),
+            categories: sv.categories,
+            addedAt: sv.addedAt,
+            ...(sv.description ? { description: sv.description } : {}),
+            ...(sv.sizes?.length ? { sizes: sv.sizes } : {}),
+            ...(sv.lengths?.length ? { lengths: sv.lengths } : {}),
+            ...(sv.shape ? { shape: sv.shape } : {}),
+            ...(sv.ratio ? { ratio: sv.ratio } : {}),
+          }
+        }),
+      }
+    })
+    // Built from the task's CURRENT stored values, so nothing else on it changes.
+    const { id, createdAt: _c, updatedAt: _u, createdBy: _b, ...input } = t
+    await updateTask(id, { ...input, links: { ...t.links, lines } })
+  }
+
+  return (
+    <Modal open={!!video && !!initial} onClose={onClose} title="Edit video" widthClass="max-w-2xl">
+      {video && initial && (
+        <>
+          {task && (
+            <p className="-mt-1 mb-5 flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
+              On the task <span className="font-semibold text-ink">{task.name}</span>
+              {onOpenTask && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose()
+                    onOpenTask(task.id, 'assets')
+                  }}
+                  className="inline-flex items-center gap-1 font-semibold text-muted underline-offset-2 hover:text-ink hover:underline"
+                >
+                  · Open task <ExternalLink className="h-3 w-3" />
+                </button>
+              )}
+            </p>
+          )}
+          <VideoForm key={video.key} all={all} initial={initial} selfKey={video.key} onSubmit={own ? undefined : saveOnTask} onDone={onClose} />
+        </>
+      )}
+    </Modal>
+  )
+}
+
 /** A row's edit / remove icons (every video — a task video's edit opens its task's Assets). */
 function RowActions({ v, own, onEdit, onRemove }: { v: HubVideo; own?: StandaloneVideo; onEdit: () => void; onRemove: () => void }) {
   return (
@@ -863,8 +1012,8 @@ function RowActions({ v, own, onEdit, onRemove }: { v: HubVideo; own?: Standalon
       <button
         type="button"
         onClick={onEdit}
-        title={own ? 'Edit' : 'Edit on its task (opens the task’s assets)'}
-        aria-label={own ? `Edit ${v.title}` : `Edit ${v.title} on its task`}
+        title="Edit video"
+        aria-label={`Edit ${v.title}`}
         className="rounded-md p-1.5 text-muted transition hover:bg-subtle hover:text-ink"
       >
         <Pencil className="h-4 w-4" />
