@@ -1968,3 +1968,8 @@ Enter): the opening name is NOT treated as "already looked up" (`autoFilledQuery
 `runSearch()` opens the monday matches on mount. Existing tasks still open without a search. A
 background exact single match that auto-fills now also closes the list.
 
+**v0.35.2.** Workload chart hover readout is an ABSOLUTE overlay on the card header (`workloadCard` in
+Dashboard.tsx), not part of `CardHeader`'s `action`. In flow it squeezed the subtitle onto another line,
+pushed the plot ~15px down and hovered a different dot. The subtitle goes `invisible` while it shows (keeps
+its space); an invisible copy of the title reserves its width, and a long name wraps to its own line.
+⚠️ When measuring this in a test, move onto the card first: `.card:hover` on the dashboard scales 1.008.

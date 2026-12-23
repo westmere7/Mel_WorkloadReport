@@ -770,53 +770,61 @@ export function Dashboard() {
     : 'lg:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1.05fr)_minmax(0,1fr)_minmax(0,1fr)]'
 
   // The four lower panels, laid out per mode below.
+  const workloadTitle = `Workload & tasks in ${compare ? `${activeYear} over ${srcYear}` : chartYear}`
   const workloadCard = (
     <Card className="flex min-h-0 flex-1 flex-col">
-      <CardHeader
-        // The period lives in the title, so the chart doesn't need a pill
-        // repeating it underneath.
-        title={`Workload & tasks in ${compare ? `${activeYear} over ${srcYear}` : chartYear}`}
-        subtitle="Effort per month, then day by day · hover a month, dot or day, click to open its tasks"
-        action={
-          // The "?" comes LAST and never shrinks, so it stays pinned to the
-          // right edge; the hover readout grows into the space on its left
-          // instead of shoving it about as tasks change.
-          <div className="flex items-start gap-2">
-            {/* Fixed height so the header (and card) doesn't resize as the
-                hover readout swaps in and out. */}
-            <div className="flex h-10 min-w-0 flex-col items-end justify-start gap-1">
-            {hoverTask ? (
-              <>
-                <span className="inline-block max-w-[24rem] truncate rounded-full bg-subtle px-2.5 py-0.5 text-xs font-semibold text-ink">
-                  {hoverTask.name}
-                </span>
-                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-muted">
-                  {hoverTask.assetTotal} {hoverTask.assetTotal === 1 ? 'asset' : 'assets'}
-                  {/* The dot's height is hours, so name them. */}
-                  {` ≈ ${formatHours(taskEffortHours(hoverTask, assetRates))}`} ·{' '}
-                  {hoverTask.people.length} {hoverTask.people.length === 1 ? 'person' : 'people'} ·{' '}
-                  {/* Functions recording workload on this task (legacy tasks = 1). */}
-                  {hoverFnCount} {hoverFnCount === 1 ? 'function' : 'functions'} ·{' '}
-                  <span
-                    className="inline-block rounded-full px-1.5 py-px font-semibold"
-                    style={{
-                      backgroundColor: squadColor(hoverTask.squad),
-                      // Dark text on the light gold "Other Stakeholders" pill; white on the rest.
-                      color: stakeholderGroup(hoverTask.squad) === 'Other Stakeholders' ? '#6B4E00' : '#fff',
-                    }}
-                  >
-                    {hoverTask.squad}
-                  </span>
-                  {' '}· {hoverTask.size} · Start day: {formatDayMonth(hoverTask.startDate)}
-                </span>
-              </>
-            ) : null}
+      {/* The hover readout is laid OVER the header (absolute), never in its flow: anything
+          that changes the header's height moves the plot out from under the pointer, and a
+          different dot ends up hovered. While it shows, the subtitle steps aside for it. */}
+      <div className={cx('relative', hoverTask && '[&_p]:invisible')}>
+        <CardHeader
+          // The period lives in the title, so the chart doesn't need a pill
+          // repeating it underneath.
+          title={workloadTitle}
+          subtitle="Effort per month, then day by day · hover a month, dot or day, click to open its tasks"
+          className="min-h-10"
+          action={
+            <div className="flex shrink-0 items-start gap-2">
+              <PanelExpand />
+              <PanelInfo panel="workload" />
             </div>
-            <PanelExpand />
-            <PanelInfo panel="workload" />
+          }
+        />
+        {hoverTask && (
+          // right-14 clears the two header buttons.
+          <div className="pointer-events-none absolute left-0 right-14 top-0 flex flex-col items-end gap-0.5">
+            {/* A name too long to sit beside the title drops to its own full-width line. */}
+            <div className="flex w-full flex-wrap items-center gap-x-3">
+              {/* Invisible copy of the title: reserves its width so the name never covers it. */}
+              <span aria-hidden className="invisible shrink-0 whitespace-nowrap text-sm font-bold">
+                {workloadTitle}
+              </span>
+              <span className="ml-auto min-w-0 max-w-full truncate rounded-full bg-subtle px-2.5 py-0.5 text-xs font-semibold text-ink">
+                {hoverTask.name}
+              </span>
+            </div>
+            <span className="text-right text-[10px] font-medium leading-[14px] text-muted">
+              {hoverTask.assetTotal} {hoverTask.assetTotal === 1 ? 'asset' : 'assets'}
+              {/* The dot's height is hours, so name them. */}
+              {` ≈ ${formatHours(taskEffortHours(hoverTask, assetRates))}`} ·{' '}
+              {hoverTask.people.length} {hoverTask.people.length === 1 ? 'person' : 'people'} ·{' '}
+              {/* Functions recording workload on this task (legacy tasks = 1). */}
+              {hoverFnCount} {hoverFnCount === 1 ? 'function' : 'functions'} ·{' '}
+              <span
+                className="inline-block rounded-full px-1.5 py-px font-semibold"
+                style={{
+                  backgroundColor: squadColor(hoverTask.squad),
+                  // Dark text on the light gold "Other Stakeholders" pill; white on the rest.
+                  color: stakeholderGroup(hoverTask.squad) === 'Other Stakeholders' ? '#6B4E00' : '#fff',
+                }}
+              >
+                {hoverTask.squad}
+              </span>{' '}
+              · {hoverTask.size} · Start day: {formatDayMonth(hoverTask.startDate)}
+            </span>
           </div>
-        }
-      />
+        )}
+      </div>
       {/* `relative` + `absolute inset-0` takes the chart out of flow so its
           measured height can't feed back and grow the flex parent (recharts
           ResponsiveContainer + flexbox growth loop). */}

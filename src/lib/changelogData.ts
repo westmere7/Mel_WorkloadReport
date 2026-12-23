@@ -26,6 +26,15 @@ export interface Release {
 /** Newest first. The first entry should match APP_VERSION. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.35.2',
+    date: '2026-12-23',
+    title: 'Steadier workload chart',
+    notes: [
+      { kind: 'fixed', text: 'Hovering a dot on the workload chart no longer pushes the chart down, so the task you point at is the one you see.' },
+      { kind: 'improved', text: 'The hovered task’s name has more room, and drops to its own line when it doesn’t fit beside the title.' },
+    ],
+  },
+  {
     version: '0.35.1',
     date: '2026-12-21',
     notes: [
